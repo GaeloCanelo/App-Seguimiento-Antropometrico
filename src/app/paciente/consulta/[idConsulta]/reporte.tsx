@@ -99,19 +99,14 @@ export default function ReportePdfScreen() {
         paciente,
         detalle,
         historialConsultas,
-        indicadorGrafica,
       });
-      dialog(
-        'Exportar PDF',
-        'Guarda o comparte el reporte desde las opciones del dispositivo.',
-        [
-          { text: 'Cerrar', style: 'cancel' },
-          {
-            text: 'Ver expediente',
-            onPress: () => router.dismissTo(`/paciente/${paciente.id_paciente}`),
-          },
-        ],
-      );
+      dialog('Exportar PDF', 'Guarda o comparte el reporte desde las opciones del dispositivo.', [
+        { text: 'Cerrar', style: 'cancel' },
+        {
+          text: 'Ver expediente',
+          onPress: () => router.dismissTo(`/paciente/${paciente.id_paciente}`),
+        },
+      ]);
     } catch (reason) {
       const msg = mensajeEnEspanol(reason, 'No se pudo crear el documento. Puedes reintentar.');
       setExportError(msg);
@@ -177,7 +172,10 @@ export default function ReportePdfScreen() {
             </View>
           );
         })}
-        <Text style={ui.title}>Curva de crecimiento</Text>
+        <Text style={ui.title}>Curvas de crecimiento</Text>
+        <Text style={ui.muted}>
+          El PDF incluye las cinco curvas. Elige una para revisarla aquí.
+        </Text>
         <Choices
           options={indicatorOptions(mode)}
           value={indicadorGrafica}

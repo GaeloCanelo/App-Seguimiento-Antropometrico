@@ -3,11 +3,8 @@ import * as Print from 'expo-print';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { Platform } from 'react-native';
 import { ConsultaConResultados } from '../data';
-import { CodigoIndicador, Paciente } from '../domain';
-import {
-  construirHtmlReporteClinico,
-  construirNombreArchivoPdf,
-} from './pdfHtmlTemplate';
+import { Paciente } from '../domain';
+import { construirHtmlReporteClinico, construirNombreArchivoPdf } from './pdfHtmlTemplate';
 
 export { construirHtmlReporteClinico, construirNombreArchivoPdf };
 
@@ -51,7 +48,6 @@ export async function generarYCompartirReportePdf(params: {
   paciente: Paciente;
   detalle: ConsultaConResultados;
   historialConsultas?: ConsultaConResultados[];
-  indicadorGrafica?: CodigoIndicador;
 }): Promise<string> {
   const html = construirHtmlReporteClinico(params);
   const nombreArchivo = construirNombreArchivoPdf(

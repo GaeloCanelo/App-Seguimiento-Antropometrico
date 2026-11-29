@@ -10,6 +10,7 @@ import {
   construirHtmlReporteClinico,
   construirNombreArchivoPdf,
 } from '../src/services/pdfHtmlTemplate';
+import { displayDate } from '../src/views/utils/clinicalDisplay';
 import { NodeSqliteAdapter } from './helpers/nodeSqliteAdapter';
 
 describe('Curvas de crecimiento SVG OMS y plantilla de reporte PDF (CU-18, CU-19, PA-04, PA-05)', () => {
@@ -207,10 +208,76 @@ describe('Curvas de crecimiento SVG OMS y plantilla de reporte PDF (CU-18, CU-19
     expect(html).toContain('2026-11-17');
     expect(html).toContain('Clasificación referencial, no diagnóstica.');
     expect(html).toContain('atípico(s) confirmado(s)');
-    expect(html).toContain('<svg');
-    expect(html).toContain('background:#F2E9FF');
-    const talla = construirHtmlReporteClinico({ paciente, detalle, indicadorGrafica: 'T_E' });
-    expect(talla).toContain('background:#E4F7F3');
-    expect(talla).toContain('stroke="#16736A"');
+    // Las cinco curvas OMS van siempre en el PDF, cada una con su paleta e indicador.
+    expect(html.match(/<svg [^>]*viewBox="0 0 640 360"/g)).toHaveLength(5);
+    for (const [nombre, superficie, tinta] of [
+      ['Peso para la edad', '#F2E9FF', '#6335A4'],
+      ['Longitud/talla para la edad', '#E4F7F3', '#16736A'],
+      ['Peso para longitud/talla', '#FFF4CF', '#875B08'],
+      ['Perímetro cefálico para la edad', '#FCE9F0', '#9B3566'],
+      ['IMC para la edad', '#E5F4FF', '#155F87'],
+    ]) {
+      expect(html).toContain(`class="card-title" style="color:${tinta}">${nombre}</div>`);
+      expect(html).toContain(`background:${superficie}`);
+      expect(html).toContain(`stroke="${tinta}"`);
+    }
+  });
+
+  it('CU-19: cada curva del PDF grafica el historial hasta la consulta y explica los puntos omitidos', async () => {
+    const medicoRepo = new MedicoRepository(db);
+    const pacRepo = new PacienteRepository(db);
+    const conRepo = new ConsultaRepository(db);
+
+    await medicoRepo.guardarPerfil({ uid_medico: 'doc-1', correo: 'doc@ipn.mx' });
+    const paciente = await pacRepo.registrar({
+      uid_medico: 'doc-1',
+      folio_clinico: 'PAC-003',
+      nombre: 'Paciente Ficticio',
+      sexo: 'F',
+      fecha_nacimiento: '2025-05-17',
+      fecha_hoy: '2026-11-17',
+    });
+    const base = {
+      id_paciente: paciente.id_paciente,
+      fecha_hoy: '2026-11-17',
+      posicion_medicion: 'ACOSTADO' as const,
+    };
+    // Longitud 40 cm: fuera de la tabla de P/T, ese punto se omite con motivo.
+    const fueraDeTabla = await conRepo.registrar({
+      ...base,
+      fecha_consulta: '2025-06-17',
+      peso_kg: 4.5,
+      longitud_talla_cm: 40.0,
+      perimetro_cefalico_cm: 36.5,
+      atipico_confirmado: true,
+    });
+    const reporte = await conRepo.registrar({
+      ...base,
+      fecha_consulta: '2026-02-17',
+      peso_kg: 8.4,
+      longitud_talla_cm: 70.0,
+      perimetro_cefalico_cm: 44.0,
+    });
+    const posterior = await conRepo.registrar({
+      ...base,
+      fecha_consulta: '2026-11-17',
+      peso_kg: 10.6,
+      longitud_talla_cm: 80.5,
+      perimetro_cefalico_cm: 46.5,
+    });
+
+    const html = construirHtmlReporteClinico({
+      paciente,
+      detalle: reporte,
+      historialConsultas: [posterior, reporte, fueraDeTabla],
+    });
+
+    // La consulta posterior a la del reporte no se grafica.
+    const fecha = displayDate('2026-02-17');
+    expect(html).toContain(`2 consultas graficadas hasta el ${fecha}.`);
+    expect(html).not.toContain(`<li>${displayDate('2026-11-17')}`);
+    expect(html).toContain(`1 consulta graficada hasta el ${fecha}.`);
+    expect(html).toMatch(new RegExp(`<li>${displayDate('2025-06-17')} · [^<]*dominio`, 'i'));
+    expect(html).not.toContain('cambia el selector');
   });
 });
