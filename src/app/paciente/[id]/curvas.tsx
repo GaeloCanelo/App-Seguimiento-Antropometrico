@@ -12,6 +12,7 @@ import { useResultsViewModel } from '../../../viewmodels/useResultsViewModel';
 import { ClinicalScreen } from '../../../views/components/ClinicalScreen';
 import { DesignSvg } from '../../../views/components/DesignSvg';
 import { useDialog } from '../../../views/components/DialogProvider';
+import { FullscreenGrowthCurveModal } from '../../../views/components/FullscreenGrowthCurveModal';
 import { ZoomableGrowthCurve } from '../../../views/components/ZoomableGrowthCurve';
 import { KidoLogCard } from '../../../views/components/KidoLogCard';
 import {
@@ -59,6 +60,7 @@ export default function CurvasCrecimientoScreen() {
   const [vista, setVista] = useState<VistaCurva>('Z');
   const [manualTable, setTable] = useState<'LONGITUD' | 'TALLA' | null>(null);
   const [selected, setSelected] = useState<string | undefined>();
+  const [fullscreen, setFullscreen] = useState(false);
   const activeConsultation = selected ?? consulta;
   const consultationForTable = historialConsultas.find(
     (item) => item.consulta.id_consulta === activeConsultation,
@@ -131,6 +133,7 @@ export default function CurvasCrecimientoScreen() {
           geometria={chart}
           idConsultaSeleccionada={point?.id_consulta}
           onSeleccionarPunto={(item) => setSelected(item.id_consulta)}
+          onAbrirPantallaCompleta={() => setFullscreen(true)}
         />
       </KidoLogCard>
       <Text style={ui.muted}>
@@ -189,6 +192,25 @@ export default function CurvasCrecimientoScreen() {
           ))}
         </KidoLogCard>
       ) : null}
+      <FullscreenGrowthCurveModal
+        visible={fullscreen}
+        paciente={paciente}
+        consultas={historialConsultas}
+        indicadorInicial={indicador}
+        vistaInicial={vista}
+        tipoTablaPTInicial={tipoTablaPT}
+        idConsultaInicial={point?.id_consulta}
+        onClose={(estadoFinal) => {
+          setFullscreen(false);
+          if (!estadoFinal) return;
+          setVista(estadoFinal.vista);
+          setTable(estadoFinal.tipoTablaPT);
+          if (estadoFinal.idConsulta) setSelected(estadoFinal.idConsulta);
+          if (estadoFinal.indicador !== indicador) {
+            router.setParams({ indicador: estadoFinal.indicador });
+          }
+        }}
+      />
     </ClinicalScreen>
   );
 }

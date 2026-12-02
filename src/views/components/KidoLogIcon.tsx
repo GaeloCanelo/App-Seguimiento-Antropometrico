@@ -132,6 +132,51 @@ const icons = {
       />
     ),
   },
+  chevronDown: {
+    size: 24,
+    artwork: (
+      <Path
+        d="M6 9L12 15L18 9"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="currentColor"
+      />
+    ),
+  },
+  fullscreen: {
+    size: 24,
+    artwork: (
+      <>
+        <Path
+          d="M15 3H21V9M9 21H3V15"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Path
+          d="M21 3L14 10M3 21L10 14"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+      </>
+    ),
+  },
+  close: {
+    size: 24,
+    artwork: (
+      <Path
+        d="M18 6L6 18M6 6L18 18"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="currentColor"
+      />
+    ),
+  },
   save: {
     size: 24,
     artwork: (

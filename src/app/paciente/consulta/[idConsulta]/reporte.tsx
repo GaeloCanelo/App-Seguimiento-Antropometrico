@@ -12,6 +12,7 @@ import { construirGeometriaCurvaOMS } from '../../../../services/growthChartBuil
 import { construirNombreArchivoPdf } from '../../../../services/pdfReportService';
 import { useResultsViewModel } from '../../../../viewmodels/useResultsViewModel';
 import { ClinicalScreen } from '../../../../views/components/ClinicalScreen';
+import { FullscreenGrowthCurveModal } from '../../../../views/components/FullscreenGrowthCurveModal';
 import { ZoomableGrowthCurve } from '../../../../views/components/ZoomableGrowthCurve';
 import { KidoLogCard } from '../../../../views/components/KidoLogCard';
 import {
@@ -38,20 +39,26 @@ export default function ReportePdfScreen() {
     true,
   );
   const [indicadorGrafica, setIndicadorGrafica] = useState<CodigoIndicador>('P_E');
+  const [fullscreen, setFullscreen] = useState(false);
 
-  const chart = useMemo(() => {
-    if (!paciente || !detalle) return null;
+  const consultasParaCurva = useMemo(() => {
+    if (!detalle) return [];
     const eligible = historialConsultas.filter(
       (item) => item.consulta.fecha_consulta <= detalle.consulta.fecha_consulta,
     );
+    return eligible.length ? eligible : [detalle];
+  }, [detalle, historialConsultas]);
+
+  const chart = useMemo(() => {
+    if (!paciente || !detalle) return null;
     return construirGeometriaCurvaOMS({
       indicador: indicadorGrafica,
       sexo: paciente.sexo,
       vista: 'Z',
       fechaNacimiento: paciente.fecha_nacimiento,
-      consultas: eligible.length ? eligible : [detalle],
+      consultas: consultasParaCurva,
     });
-  }, [detalle, historialConsultas, indicadorGrafica, paciente]);
+  }, [consultasParaCurva, detalle, indicadorGrafica, paciente]);
 
   if (!detalle || !paciente || !chart)
     return (
@@ -148,11 +155,25 @@ export default function ReportePdfScreen() {
           key={indicadorGrafica}
           geometria={chart}
           idConsultaSeleccionada={consulta.id_consulta}
+          onAbrirPantallaCompleta={() => setFullscreen(true)}
         />
         <Text style={ui.muted}>Clasificación referencial, no diagnóstica.</Text>
       </KidoLogCard>
       <Text style={ui.muted}>Archivo: {filename}</Text>
       {error ? <Notice tone="error">{error}</Notice> : null}
+      <FullscreenGrowthCurveModal
+        visible={fullscreen}
+        paciente={paciente}
+        consultas={consultasParaCurva}
+        indicadorInicial={indicadorGrafica}
+        idConsultaInicial={consulta.id_consulta}
+        onClose={(estadoFinal) => {
+          setFullscreen(false);
+          if (estadoFinal) {
+            setIndicadorGrafica(estadoFinal.indicador);
+          }
+        }}
+      />
     </ClinicalScreen>
   );
 }

@@ -19,8 +19,14 @@ import {
   type ChartTransform,
 } from '../utils/graphZoom';
 import { GrowthCurveSvg } from './GrowthCurveSvg';
+import { KidoLogIcon } from './KidoLogIcon';
 
-type Props = Parameters<typeof GrowthCurveSvg>[0];
+type GrowthCurveProps = Parameters<typeof GrowthCurveSvg>[0];
+interface Props extends GrowthCurveProps {
+  onAbrirPantallaCompleta?: () => void;
+  fillViewport?: boolean;
+  ocultarSugerencia?: boolean;
+}
 type Pinch = { distance: number; x: number; y: number };
 
 function readPinch(event: GestureResponderEvent): Pinch | null {
@@ -30,9 +36,15 @@ function readPinch(event: GestureResponderEvent): Pinch | null {
   return distance > 0 ? { distance, x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2 } : null;
 }
 
-export function ZoomableGrowthCurve(props: Props) {
+export function ZoomableGrowthCurve({
+  onAbrirPantallaCompleta,
+  fillViewport = false,
+  ocultarSugerencia = false,
+  ...svgProps
+}: Props) {
   const styles = useThemedStyles(createStyles);
   const size = useRef({ width: 0, height: 0 });
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const current = useRef(initialTransform);
   const [reportedScale, setReportedScale] = useState(MIN_ZOOM);
   const [values] = useState(() => ({
@@ -94,8 +106,48 @@ export function ZoomableGrowthCurve(props: Props) {
     setReportedScale(current.current.scale);
   };
 
+  const aspect = svgProps.geometria.ancho / svgProps.geometria.alto;
+  const fittedSize =
+    fillViewport && stageSize.width > 0 && stageSize.height > 0
+      ? {
+          width: Math.floor(Math.min(stageSize.width, stageSize.height * aspect)),
+          height: Math.floor(Math.min(stageSize.height, stageSize.width / aspect)),
+        }
+      : null;
+
+  const viewportElement = (
+    <View
+      {...responder.panHandlers}
+      style={[
+        styles.viewport,
+        fillViewport && fittedSize
+          ? { width: fittedSize.width, height: fittedSize.height }
+          : { aspectRatio: aspect },
+      ]}
+      onLayout={(event) => {
+        size.current = event.nativeEvent.layout;
+        apply(current.current);
+      }}
+    >
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            transform: [
+              { translateX: values.x },
+              { translateY: values.y },
+              { scale: values.scale },
+            ],
+          },
+        ]}
+      >
+        <GrowthCurveSvg {...svgProps} />
+      </Animated.View>
+    </View>
+  );
+
   return (
-    <View style={styles.widget}>
+    <View style={[styles.widget, fillViewport && styles.widgetFill]}>
       <View style={styles.toolbar}>
         <Text style={styles.title}>Ampliación</Text>
         <View style={styles.controls}>
@@ -123,36 +175,44 @@ export function ZoomableGrowthCurve(props: Props) {
             disabled={reportedScale <= MIN_ZOOM}
             onPress={() => zoom(MIN_ZOOM)}
           />
+          {onAbrirPantallaCompleta ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ampliar gráfica en pantalla completa"
+              onPress={onAbrirPantallaCompleta}
+              style={({ pressed }) => [
+                styles.button,
+                styles.fullscreenButton,
+                pressed && styles.pressed,
+              ]}
+            >
+              <KidoLogIcon name="fullscreen" size={18} />
+            </Pressable>
+          ) : null}
         </View>
       </View>
-      <View
-        {...responder.panHandlers}
-        style={[styles.viewport, { aspectRatio: props.geometria.ancho / props.geometria.alto }]}
-        onLayout={(event) => {
-          size.current = event.nativeEvent.layout;
-          apply(current.current);
-        }}
-      >
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              transform: [
-                { translateX: values.x },
-                { translateY: values.y },
-                { scale: values.scale },
-              ],
-            },
-          ]}
+      {fillViewport ? (
+        <View
+          style={styles.stage}
+          onLayout={(event) => {
+            const { width, height } = event.nativeEvent.layout;
+            setStageSize((prev) =>
+              prev.width === width && prev.height === height ? prev : { width, height },
+            );
+          }}
         >
-          <GrowthCurveSvg {...props} />
-        </Animated.View>
-      </View>
-      <Text style={styles.hint}>
-        {reportedScale > MIN_ZOOM
-          ? 'Arrastra la gráfica para recorrerla.'
-          : 'Pellizca la gráfica o usa los botones para ampliarla.'}
-      </Text>
+          {viewportElement}
+        </View>
+      ) : (
+        viewportElement
+      )}
+      {!ocultarSugerencia ? (
+        <Text style={styles.hint}>
+          {reportedScale > MIN_ZOOM
+            ? 'Arrastra la gráfica para recorrerla.'
+            : 'Pellizca la gráfica o usa los botones para ampliarla.'}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -190,6 +250,17 @@ function ZoomButton({
 const createStyles = (theme: KidoLogTheme) =>
   StyleSheet.create({
     widget: { gap: theme.spacing.sm },
+    widgetFill: { flex: 1 },
+    stage: {
+      flex: 1,
+      width: '100%',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    fullscreenButton: {
+      width: 44,
+      paddingHorizontal: 0,
+    },
     toolbar: {
       flexDirection: 'row',
       alignItems: 'center',
