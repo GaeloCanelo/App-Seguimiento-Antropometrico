@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
@@ -16,6 +17,11 @@ export {
   construirNombreArchivoPdf,
 };
 
+export const NOMBRE_CARPETA_DESCARGAS = 'KidoLog Descargas';
+const KEY_CARPETA_DESCARGAS_BASE_URI = 'kidolog:pdf_downloads_base_uri:v1';
+const ANDROID_DOWNLOADS_INITIAL_URI =
+  'content://com.android.externalstorage.documents/document/primary%3ADownload';
+
 export interface ReportePdfParams {
   paciente: Paciente;
   detalle: ConsultaConResultados;
@@ -26,6 +32,7 @@ export interface ResultadoGuardadoPdf {
   guardado: boolean;
   cancelado: boolean;
   nombreArchivo: string;
+  carpetaNombre: string;
   uri?: string;
 }
 
@@ -109,8 +116,86 @@ async function prepararArchivoPdf(params: ReportePdfParams): Promise<ArchivoPdfC
   return { nombreArchivo, html, uri: destino.uri, bytes };
 }
 
+function nombreSegmentoFinal(uri: string): string {
+  try {
+    const decoded = decodeURIComponent(uri).replace(/\/+$/, '');
+    const lastSlash = decoded.split('/').pop() ?? decoded;
+    const lastColon = lastSlash.split(':').pop() ?? lastSlash;
+    return lastColon.trim();
+  } catch {
+    return '';
+  }
+}
+
+export function esCarpetaKidoLogDescargas(uri: string): boolean {
+  return nombreSegmentoFinal(uri).toLowerCase() === NOMBRE_CARPETA_DESCARGAS.toLowerCase();
+}
+
+function esDirectorio(entry: Directory | File): entry is Directory {
+  return (
+    entry instanceof Directory ||
+    ('createFile' in entry && typeof (entry as { createFile?: unknown }).createFile === 'function')
+  );
+}
+
 /**
- * Exporta el PDF directamente a una carpeta del dispositivo elegida por el usuario (CU-19).
+ * Busca o crea automáticamente la subcarpeta `KidoLog Descargas` dentro de la carpeta elegida.
+ */
+export function resolverCarpetaKidoLogDescargas(carpetaBase: Directory): {
+  carpeta: Directory;
+  carpetaNombre: string;
+} {
+  if (esCarpetaKidoLogDescargas(carpetaBase.uri)) {
+    return { carpeta: carpetaBase, carpetaNombre: NOMBRE_CARPETA_DESCARGAS };
+  }
+
+  try {
+    const existente = carpetaBase
+      .list()
+      .find((entry) => esDirectorio(entry) && esCarpetaKidoLogDescargas(entry.uri));
+    if (existente && esDirectorio(existente)) {
+      return { carpeta: existente, carpetaNombre: NOMBRE_CARPETA_DESCARGAS };
+    }
+  } catch {
+    // Si listar falla en algún proveedor SAF restringido, intentamos crearla directamente.
+  }
+
+  try {
+    const creada = carpetaBase.createDirectory(NOMBRE_CARPETA_DESCARGAS);
+    return { carpeta: creada, carpetaNombre: NOMBRE_CARPETA_DESCARGAS };
+  } catch {
+    // Respaldo: si el proveedor bloquea crear subcarpetas, guardamos en la carpeta autorizada.
+    return {
+      carpeta: carpetaBase,
+      carpetaNombre: nombreSegmentoFinal(carpetaBase.uri) || NOMBRE_CARPETA_DESCARGAS,
+    };
+  }
+}
+
+function escribirPdfEnCarpeta(
+  carpetaBase: Directory,
+  nombreArchivo: string,
+  bytes: Uint8Array,
+): { destino: File; carpetaNombre: string } {
+  const { carpeta, carpetaNombre } = resolverCarpetaKidoLogDescargas(carpetaBase);
+  let destino: File;
+  try {
+    destino = carpeta.createFile(nombreArchivo, 'application/pdf');
+  } catch (error) {
+    if (carpeta.uri.startsWith('file://')) {
+      destino = new File(carpeta, nombreArchivo);
+      destino.create({ intermediates: true, overwrite: true });
+    } else {
+      throw error;
+    }
+  }
+  destino.write(bytes);
+  return { destino, carpetaNombre };
+}
+
+/**
+ * Exporta el PDF automáticamente a la subcarpeta `KidoLog Descargas` en el dispositivo (CU-19).
+ * En Android recuerda el permiso de carpeta otorgado la primera vez para no pedirlo de nuevo.
  */
 export async function guardarReportePdfEnDispositivo(
   params: ReportePdfParams,
@@ -120,40 +205,75 @@ export async function guardarReportePdfEnDispositivo(
     const archivo = await prepararArchivoPdf(params);
     if (Platform.OS === 'web') {
       await Print.printAsync({ html: archivo.html });
-      return { guardado: true, cancelado: false, nombreArchivo: archivo.nombreArchivo };
+      return {
+        guardado: true,
+        cancelado: false,
+        nombreArchivo: archivo.nombreArchivo,
+        carpetaNombre: NOMBRE_CARPETA_DESCARGAS,
+      };
     }
     if (!archivo.bytes) {
       throw new Error('no se pudieron obtener los bytes del documento PDF');
     }
 
-    let carpeta: Directory;
+    if (Platform.OS === 'android') {
+      const uriGuardada = await AsyncStorage.getItem(KEY_CARPETA_DESCARGAS_BASE_URI).catch(
+        () => null,
+      );
+      if (uriGuardada) {
+        try {
+          const { destino, carpetaNombre } = escribirPdfEnCarpeta(
+            new Directory(uriGuardada),
+            archivo.nombreArchivo,
+            archivo.bytes,
+          );
+          uriDestino = destino.uri;
+          return {
+            guardado: true,
+            cancelado: false,
+            nombreArchivo: archivo.nombreArchivo,
+            carpetaNombre,
+            uri: destino.uri,
+          };
+        } catch {
+          await AsyncStorage.removeItem(KEY_CARPETA_DESCARGAS_BASE_URI).catch(() => {});
+        }
+      }
+    }
+
+    let carpetaBase: Directory;
     try {
-      carpeta = await Directory.pickDirectoryAsync();
+      carpetaBase = await Directory.pickDirectoryAsync(
+        Platform.OS === 'android' ? ANDROID_DOWNLOADS_INITIAL_URI : undefined,
+      );
     } catch (error) {
       if (esCancelacionSelector(error)) {
-        return { guardado: false, cancelado: true, nombreArchivo: archivo.nombreArchivo };
+        return {
+          guardado: false,
+          cancelado: true,
+          nombreArchivo: archivo.nombreArchivo,
+          carpetaNombre: NOMBRE_CARPETA_DESCARGAS,
+        };
       }
       throw error;
     }
 
-    let destino: File;
-    try {
-      destino = carpeta.createFile(archivo.nombreArchivo, 'application/pdf');
-    } catch (error) {
-      if (carpeta.uri.startsWith('file://')) {
-        destino = new File(carpeta, archivo.nombreArchivo);
-        destino.create({ intermediates: true, overwrite: true });
-      } else {
-        throw error;
-      }
+    const { destino, carpetaNombre } = escribirPdfEnCarpeta(
+      carpetaBase,
+      archivo.nombreArchivo,
+      archivo.bytes,
+    );
+    uriDestino = destino.uri;
+
+    if (Platform.OS === 'android') {
+      await AsyncStorage.setItem(KEY_CARPETA_DESCARGAS_BASE_URI, carpetaBase.uri).catch(() => {});
     }
 
-    uriDestino = destino.uri;
-    destino.write(archivo.bytes);
     return {
       guardado: true,
       cancelado: false,
       nombreArchivo: archivo.nombreArchivo,
+      carpetaNombre,
       uri: destino.uri,
     };
   } catch (error) {

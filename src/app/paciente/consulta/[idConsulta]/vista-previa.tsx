@@ -89,7 +89,7 @@ export default function VistaPreviaPdfScreen() {
       if (tipo === 'guardar') {
         const res = await guardarReportePdfEnDispositivo(payload);
         if (res.guardado) {
-          feedback(`PDF guardado en el dispositivo (${res.nombreArchivo}).`);
+          feedback(`PDF guardado en "${res.carpetaNombre}": ${res.nombreArchivo}`);
         }
       } else {
         await compartirReportePdf(payload);
@@ -160,7 +160,7 @@ export default function VistaPreviaPdfScreen() {
               'guardar',
               'save',
               'Guardar PDF en el dispositivo',
-              'Elige una carpeta del dispositivo para exportar y guardar el reporte PDF',
+              'Guarda automáticamente el reporte PDF en la carpeta KidoLog Descargas del dispositivo',
             )}
             {renderHeroAction(
               'compartir',
