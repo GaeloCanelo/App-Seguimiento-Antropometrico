@@ -177,6 +177,29 @@ const icons = {
       />
     ),
   },
+  eye: {
+    size: 24,
+    artwork: (
+      <>
+        <Path
+          d="M2 12C3.6 7.9 7.4 5 12 5C16.6 5 20.4 7.9 22 12C20.4 16.1 16.6 19 12 19C7.4 19 3.6 16.1 2 12Z"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Circle
+          cx="12"
+          cy="12"
+          r="3"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+      </>
+    ),
+  },
   save: {
     size: 24,
     artwork: (

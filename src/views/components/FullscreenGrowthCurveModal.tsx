@@ -1,7 +1,10 @@
+import { router } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   Modal,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -48,6 +51,14 @@ const pTTables = [
   { value: 'TALLA', label: 'Talla · 65–120 cm' },
 ] as const;
 
+const indicadorCorto: Record<CodigoIndicador, string> = {
+  P_E: 'Peso/edad',
+  T_E: 'Talla/edad',
+  P_T: 'Peso/talla',
+  PC_E: 'PC/edad',
+  IMC_E: 'IMC/edad',
+};
+
 export function FullscreenGrowthCurveModal({
   visible,
   onClose,
@@ -62,13 +73,34 @@ export function FullscreenGrowthCurveModal({
   const { mode, theme } = useAppearance();
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
-  const wideHeader = width >= 540;
 
   const [indicador, setIndicador] = useState<CodigoIndicador>(indicadorInicial);
   const [vista, setVista] = useState<VistaCurva>(vistaInicial);
   const [tipoTablaPT, setTipoTablaPT] = useState<'LONGITUD' | 'TALLA'>(tipoTablaPTInicial);
   const [selectedId, setSelectedId] = useState<string | null>(idConsultaInicial ?? null);
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [translucido, setTranslucido] = useState(false);
+  const [draggingBubble, setDraggingBubble] = useState(false);
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const [bodySize, setBodySize] = useState({ width: 0, height: 0 });
+  const [bubbleSize, setBubbleSize] = useState({ width: 236, height: 146 });
+
+  const bubblePos = useRef(new Animated.ValueXY({ x: 10, y: 56 })).current;
+  const bubbleCoord = useRef({ x: 10, y: 56 });
+  const dragOrigin = useRef({ x: 10, y: 56 });
+  const initializedBubblePos = useRef(false);
+
+  const clampBubble = useMemo(
+    () => (x: number, y: number, bSize = bodySize, cardSize = bubbleSize) => {
+      const maxX = Math.max(8, bSize.width - cardSize.width - 8);
+      const maxY = Math.max(8, bSize.height - cardSize.height - 8);
+      return {
+        x: Math.max(8, Math.min(maxX, x)),
+        y: Math.max(8, Math.min(maxY, y)),
+      };
+    },
+    [bodySize, bubbleSize],
+  );
 
   // Sincroniza el estado inicial al abrir la vista en pantalla completa.
   useEffect(() => {
@@ -78,7 +110,24 @@ export function FullscreenGrowthCurveModal({
     setTipoTablaPT(tipoTablaPTInicial);
     setSelectedId(idConsultaInicial ?? null);
     setMenuAbierto(false);
+    setTranslucido(false);
+    initializedBubblePos.current = false;
   }, [idConsultaInicial, indicadorInicial, tipoTablaPTInicial, visible, vistaInicial]);
+
+  // Posiciona la ventana flotante sin tapar el encabezado ni salir de pantalla al rotar.
+  useEffect(() => {
+    if (bodySize.width <= 0 || bodySize.height <= 0) return;
+    if (!initializedBubblePos.current) {
+      const init = clampBubble(bodySize.width - bubbleSize.width - 10, bodySize.height - bubbleSize.height - 10);
+      bubbleCoord.current = init;
+      bubblePos.setValue(init);
+      initializedBubblePos.current = true;
+      return;
+    }
+    const clamped = clampBubble(bubbleCoord.current.x, bubbleCoord.current.y);
+    bubbleCoord.current = clamped;
+    bubblePos.setValue(clamped);
+  }, [bodySize, bubblePos, bubbleSize, clampBubble]);
 
   // Desbloquea la rotación (vertical u horizontal) solo mientras la pantalla completa está abierta.
   useEffect(() => {
@@ -106,6 +155,45 @@ export function FullscreenGrowthCurveModal({
     };
   }, [visible]);
 
+  const bubblePanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => false,
+        onMoveShouldSetPanResponder: (_, gesture) => Math.hypot(gesture.dx, gesture.dy) > 4,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          dragOrigin.current = bubbleCoord.current;
+          setDraggingBubble(true);
+        },
+        onPanResponderMove: (_, gesture) => {
+          const next = clampBubble(
+            dragOrigin.current.x + gesture.dx,
+            dragOrigin.current.y + gesture.dy,
+          );
+          bubbleCoord.current = next;
+          bubblePos.setValue(next);
+        },
+        onPanResponderRelease: () => setDraggingBubble(false),
+        onPanResponderTerminate: () => setDraggingBubble(false),
+      }),
+    [bubblePos, clampBubble],
+  );
+
+  // Calcula proporciones SVG nativas que llenan toda el área disponible tanto en vertical como en horizontal.
+  const chartDims = useMemo(() => {
+    if (stageSize.width <= 0 || stageSize.height <= 0) {
+      return isLandscape ? { ancho: 680, alto: 320 } : { ancho: 380, alto: 580 };
+    }
+    if (stageSize.height >= stageSize.width) {
+      const ancho = 380;
+      const alto = Math.max(380, Math.round((ancho * stageSize.height) / stageSize.width));
+      return { ancho, alto };
+    }
+    const alto = 320;
+    const ancho = Math.max(460, Math.round((alto * stageSize.width) / stageSize.height));
+    return { ancho, alto };
+  }, [isLandscape, stageSize.height, stageSize.width]);
+
   const chart = useMemo(
     () =>
       construirGeometriaCurvaOMS({
@@ -115,8 +203,19 @@ export function FullscreenGrowthCurveModal({
         fechaNacimiento: paciente.fecha_nacimiento,
         consultas,
         tipoTablaPT,
+        ancho: chartDims.ancho,
+        alto: chartDims.alto,
       }),
-    [consultas, indicador, paciente.fecha_nacimiento, paciente.sexo, tipoTablaPT, vista],
+    [
+      chartDims.alto,
+      chartDims.ancho,
+      consultas,
+      indicador,
+      paciente.fecha_nacimiento,
+      paciente.sexo,
+      tipoTablaPT,
+      vista,
+    ],
   );
 
   const tone = indicatorDesign[indicador][mode];
@@ -136,37 +235,71 @@ export function FullscreenGrowthCurveModal({
     });
   };
 
-  const bubbleNearBottom = point ? point.svgY < chart.alto * 0.48 : false;
+  const abrirConsulta = () => {
+    if (!point) return;
+    const targetId = point.id_consulta;
+    cerrar();
+    router.push(`/paciente/consulta/${targetId}`);
+  };
 
-  const bubbleCard = point ? (
-    <View
+  const bubbleOpacity = draggingBubble ? 0.55 : translucido ? 0.44 : 0.92;
+  const bubbleBg =
+    mode === 'dark'
+      ? `rgba(29, 25, 43, ${bubbleOpacity})`
+      : `rgba(255, 255, 255, ${bubbleOpacity})`;
+
+  const floatingConsultation = point ? (
+    <Animated.View
+      {...bubblePanResponder.panHandlers}
+      onLayout={(event) => {
+        const w = Math.ceil(event.nativeEvent.layout.width);
+        const h = Math.ceil(event.nativeEvent.layout.height);
+        setBubbleSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      }}
       style={[
         styles.bubble,
         {
           borderColor: tone.ink,
-          backgroundColor: theme.colors.surface,
+          backgroundColor: bubbleBg,
+          transform: [{ translateX: bubblePos.x }, { translateY: bubblePos.y }],
         },
-        isLandscape
-          ? styles.bubbleLandscape
-          : bubbleNearBottom
-            ? styles.bubblePortraitBottom
-            : styles.bubblePortraitTop,
       ]}
     >
       <View style={styles.bubbleHeader}>
-        <Text style={styles.bubbleTitle} numberOfLines={1}>
-          Consulta seleccionada · {displayDate(point.fecha_consulta)}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cerrar detalle de consulta"
-          hitSlop={8}
-          onPress={() => setSelectedId(null)}
-          style={({ pressed }) => [styles.bubbleClose, pressed && styles.pressed]}
-        >
-          <KidoLogIcon name="close" size={14} color={theme.colors.textMuted} />
-        </Pressable>
+        <Text style={styles.bubbleHeaderLabel}>Consulta seleccionada</Text>
+        <View style={styles.bubbleHeaderActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              translucido ? 'Hacer ventana más sólida' : 'Hacer ventana translúcida'
+            }
+            hitSlop={8}
+            onPress={() => setTranslucido((prev) => !prev)}
+            style={({ pressed }) => [
+              styles.bubbleMiniBtn,
+              translucido && { backgroundColor: tone.surface },
+              pressed && styles.pressed,
+            ]}
+          >
+            <KidoLogIcon
+              name="eye"
+              size={13}
+              color={translucido ? tone.ink : theme.colors.textMuted}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar detalle de consulta"
+            hitSlop={8}
+            onPress={() => setSelectedId(null)}
+            style={({ pressed }) => [styles.bubbleMiniBtn, pressed && styles.pressed]}
+          >
+            <KidoLogIcon name="close" size={13} color={theme.colors.textMuted} />
+          </Pressable>
+        </View>
       </View>
+
+      <Text style={styles.bubbleDate}>{displayDate(point.fecha_consulta)}</Text>
       <Text style={styles.bubbleMetrics}>
         {point.valorObservado.toFixed(2)} {chart.unidadY} · Z {point.puntajeZ.toFixed(2)} · P
         {point.percentil.toFixed(1)}
@@ -186,7 +319,20 @@ export function FullscreenGrowthCurveModal({
         {point.clasificacionEtiqueta}
         {point.esAtipico ? ' · Atípico' : ''}
       </Text>
-    </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Ver consulta"
+        onPress={abrirConsulta}
+        style={({ pressed }) => [
+          styles.bubbleActionBtn,
+          { backgroundColor: tone.surface, borderColor: tone.ink },
+          pressed && styles.pressed,
+        ]}
+      >
+        <Text style={[styles.bubbleActionText, { color: tone.ink }]}>Ver consulta</Text>
+      </Pressable>
+    </Animated.View>
   ) : null;
 
   return (
@@ -223,46 +369,57 @@ export function FullscreenGrowthCurveModal({
             >
               <View style={[styles.dot, { backgroundColor: tone.ink }]} />
               <Text style={styles.dropdownText} numberOfLines={1}>
-                {wideHeader ? `${design.label} · ${metaActual?.nombre ?? ''}` : design.label}
+                {isLandscape
+                  ? `${design.label} · ${metaActual?.nombre ?? ''}`
+                  : `${design.label} · ${indicadorCorto[indicador]}`}
               </Text>
-              <KidoLogIcon name="chevronDown" size={16} color={theme.colors.text} />
+              <KidoLogIcon name="chevronDown" size={14} color={theme.colors.text} />
             </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                vista === 'Z'
-                  ? 'Mostrando Puntaje Z. Toca para cambiar a Percentiles'
-                  : 'Mostrando Percentiles. Toca para cambiar a Puntaje Z'
-              }
-              onPress={() => setVista((prev) => (prev === 'Z' ? 'PERCENTIL' : 'Z'))}
-              style={({ pressed }) => [
-                styles.viewToggle,
-                { backgroundColor: tone.ink },
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={[styles.viewToggleText, { color: tone.onInk }]} numberOfLines={1}>
-                {vista === 'Z' ? 'Puntaje Z' : 'Percentiles'}
-              </Text>
-            </Pressable>
+            <View style={styles.rightControls}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  vista === 'Z'
+                    ? 'Mostrando Puntaje Z. Toca para cambiar a Percentiles'
+                    : 'Mostrando Percentiles. Toca para cambiar a Puntaje Z'
+                }
+                onPress={() => setVista((prev) => (prev === 'Z' ? 'PERCENTIL' : 'Z'))}
+                style={({ pressed }) => [
+                  styles.viewToggle,
+                  { backgroundColor: tone.ink },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.viewToggleText, { color: tone.onInk }]} numberOfLines={1}>
+                  {vista === 'Z' ? 'Puntaje Z' : 'Percentiles'}
+                </Text>
+              </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Salir de pantalla completa"
-              onPress={cerrar}
-              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
-            >
-              <KidoLogIcon name="close" size={20} color={theme.colors.text} />
-            </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Salir de pantalla completa"
+                hitSlop={8}
+                onPress={cerrar}
+                style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
+              >
+                <KidoLogIcon name="close" size={16} color={theme.colors.text} />
+              </Pressable>
+            </View>
           </View>
         </SafeAreaView>
 
-        <SafeAreaView
-          edges={['bottom', 'left', 'right']}
-          style={[styles.body, isLandscape && styles.bodyLandscape]}
-        >
-          <View style={styles.chartStage}>
+        <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.body}>
+          <View
+            style={styles.chartStage}
+            onLayout={(event) => {
+              const w = Math.floor(event.nativeEvent.layout.width);
+              const h = Math.floor(event.nativeEvent.layout.height);
+              setBodySize((prev) =>
+                prev.width === w && prev.height === h ? prev : { width: w, height: h },
+              );
+            }}
+          >
             <ZoomableGrowthCurve
               key={`${indicador}-${vista}-${tipoTablaPT}`}
               geometria={chart}
@@ -272,10 +429,15 @@ export function FullscreenGrowthCurveModal({
               }
               fillViewport
               ocultarSugerencia
+              compacto
+              onStageResize={(next) =>
+                setStageSize((prev) =>
+                  prev.width === next.width && prev.height === next.height ? prev : next,
+                )
+              }
             />
-            {!isLandscape ? bubbleCard : null}
+            {floatingConsultation}
           </View>
-          {isLandscape ? bubbleCard : null}
         </SafeAreaView>
 
         {menuAbierto ? (
@@ -310,12 +472,7 @@ export function FullscreenGrowthCurveModal({
                       >
                         <View style={[styles.dot, { backgroundColor: itemTone.ink }]} />
                         <View style={styles.menuCopy}>
-                          <Text
-                            style={[
-                              styles.menuCode,
-                              active && { color: itemTone.ink },
-                            ]}
-                          >
+                          <Text style={[styles.menuCode, active && { color: itemTone.ink }]}>
                             {itemDesign.label}
                           </Text>
                           <Text style={styles.menuName} numberOfLines={1}>
@@ -344,12 +501,7 @@ export function FullscreenGrowthCurveModal({
                               pressed && styles.pressed,
                             ]}
                           >
-                            <Text
-                              style={[
-                                styles.ptChipText,
-                                active && { color: tone.onInk },
-                              ]}
-                            >
+                            <Text style={[styles.ptChipText, active && { color: tone.onInk }]}>
                               {opt.label}
                             </Text>
                           </Pressable>
@@ -380,64 +532,63 @@ const createStyles = (theme: KidoLogTheme) =>
     topBar: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: theme.spacing.xs,
+      justifyContent: 'space-between',
+      gap: 6,
       paddingHorizontal: theme.spacing.compact,
-      paddingVertical: theme.spacing.xs,
+      paddingVertical: 6,
     },
     dropdownButton: {
-      flex: 1,
-      minWidth: 0,
-      minHeight: 40,
+      flexShrink: 1,
+      minHeight: 34,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: theme.spacing.xs,
-      paddingHorizontal: theme.spacing.sm,
-      borderRadius: theme.radius.md,
+      gap: 6,
+      paddingHorizontal: 10,
+      borderRadius: 8,
       borderWidth: 1,
       backgroundColor: theme.colors.surface,
     },
     dot: {
-      width: 10,
-      height: 10,
-      borderRadius: 5,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
       flexShrink: 0,
     },
     dropdownText: {
       ...theme.typography.label,
+      fontSize: 12,
       color: theme.colors.text,
-      flex: 1,
-      minWidth: 0,
+      flexShrink: 1,
+    },
+    rightControls: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      flexShrink: 0,
     },
     viewToggle: {
-      minHeight: 40,
-      paddingHorizontal: theme.spacing.compact,
-      borderRadius: theme.radius.pill,
+      minHeight: 34,
+      paddingHorizontal: 12,
+      borderRadius: 8,
       alignItems: 'center',
       justifyContent: 'center',
-      flexShrink: 0,
     },
     viewToggleText: {
       ...theme.typography.label,
       fontSize: 12,
     },
     closeButton: {
-      width: 40,
-      height: 40,
-      borderRadius: theme.radius.md,
+      width: 32,
+      height: 32,
+      borderRadius: 8,
       backgroundColor: theme.colors.primaryLight,
       alignItems: 'center',
       justifyContent: 'center',
-      flexShrink: 0,
     },
     body: {
       flex: 1,
-      paddingHorizontal: theme.spacing.compact,
-      paddingVertical: theme.spacing.sm,
-      gap: theme.spacing.sm,
-    },
-    bodyLandscape: {
-      flexDirection: 'row',
-      alignItems: 'stretch',
+      paddingHorizontal: theme.spacing.sm,
+      paddingVertical: theme.spacing.xs,
     },
     chartStage: {
       flex: 1,
@@ -446,52 +597,50 @@ const createStyles = (theme: KidoLogTheme) =>
       position: 'relative',
     },
     bubble: {
-      borderRadius: theme.radius.card,
-      borderWidth: 1.5,
-      paddingHorizontal: theme.spacing.compact,
-      paddingVertical: theme.spacing.sm,
-      gap: 3,
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      width: 242,
+      borderRadius: 10,
+      borderWidth: 1,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      gap: 4,
       shadowColor: '#201A44',
-      shadowOpacity: 0.14,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 5,
-    },
-    bubblePortraitTop: {
-      position: 'absolute',
-      top: 52,
-      right: 4,
-      maxWidth: 310,
-    },
-    bubblePortraitBottom: {
-      position: 'absolute',
-      bottom: 6,
-      right: 4,
-      maxWidth: 310,
-    },
-    bubbleLandscape: {
-      width: 224,
-      alignSelf: 'center',
-      flexShrink: 0,
+      shadowOpacity: 0.16,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 3 },
+      elevation: 6,
+      zIndex: 15,
     },
     bubbleHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: theme.spacing.xs,
+      gap: 6,
     },
-    bubbleTitle: {
-      ...theme.typography.label,
-      color: theme.colors.text,
-      fontSize: 12,
+    bubbleHeaderLabel: {
+      ...theme.typography.caption,
+      color: theme.colors.textMuted,
+      fontWeight: '600',
       flex: 1,
     },
-    bubbleClose: {
+    bubbleHeaderActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    bubbleMiniBtn: {
       width: 24,
       height: 24,
-      borderRadius: 12,
+      borderRadius: 6,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    bubbleDate: {
+      ...theme.typography.label,
+      color: theme.colors.text,
+      fontSize: 13,
     },
     bubbleMetrics: {
       ...theme.typography.bodySmall,
@@ -503,16 +652,28 @@ const createStyles = (theme: KidoLogTheme) =>
       ...theme.typography.label,
       fontSize: 12,
     },
+    bubbleActionBtn: {
+      marginTop: 2,
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: 7,
+      borderWidth: 1,
+      alignItems: 'center',
+    },
+    bubbleActionText: {
+      ...theme.typography.label,
+      fontSize: 12,
+    },
     menuOverlay: {
-      zIndex: 20,
+      zIndex: 25,
       backgroundColor: 'rgba(20, 16, 40, 0.25)',
     },
     menuCard: {
-      marginTop: 58,
+      marginTop: 48,
       marginHorizontal: theme.spacing.compact,
-      maxWidth: 360,
+      maxWidth: 340,
       maxHeight: 380,
-      borderRadius: theme.radius.card,
+      borderRadius: 10,
       borderWidth: 1,
       borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface,
@@ -529,7 +690,7 @@ const createStyles = (theme: KidoLogTheme) =>
       gap: theme.spacing.sm,
       paddingHorizontal: theme.spacing.compact,
       paddingVertical: theme.spacing.sm,
-      borderRadius: theme.radius.md,
+      borderRadius: 8,
     },
     menuCopy: {
       flex: 1,
@@ -559,7 +720,7 @@ const createStyles = (theme: KidoLogTheme) =>
       minWidth: 130,
       paddingVertical: theme.spacing.xs,
       paddingHorizontal: theme.spacing.sm,
-      borderRadius: theme.radius.pill,
+      borderRadius: 8,
       backgroundColor: theme.colors.primaryLight,
       alignItems: 'center',
     },

@@ -290,7 +290,7 @@ export function construirGeometriaCurvaOMS(params: {
         });
 
   const marcasY: MarcaEjeSvg[] = [];
-  const numTicksY = 5;
+  const numTicksY = alto >= 500 ? 10 : 5;
   for (let i = 0; i <= numTicksY; i++) {
     const val = yDomMin + ((yDomMax - yDomMin) * i) / numTicksY;
     marcasY.push({

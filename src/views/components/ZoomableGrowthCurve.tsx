@@ -26,12 +26,15 @@ interface Props extends GrowthCurveProps {
   onAbrirPantallaCompleta?: () => void;
   fillViewport?: boolean;
   ocultarSugerencia?: boolean;
+  compacto?: boolean;
+  onStageResize?: (size: { width: number; height: number }) => void;
 }
 type Pinch = { distance: number; x: number; y: number };
 
 function readPinch(event: GestureResponderEvent): Pinch | null {
-  const [a, b] = event.nativeEvent.touches;
-  if (!a || !b) return null;
+  const touches = event.nativeEvent.touches;
+  if (!touches || touches.length < 2) return null;
+  const [a, b] = touches;
   const distance = Math.hypot(b.pageX - a.pageX, b.pageY - a.pageY);
   return distance > 0 ? { distance, x: (a.pageX + b.pageX) / 2, y: (a.pageY + b.pageY) / 2 } : null;
 }
@@ -40,6 +43,8 @@ export function ZoomableGrowthCurve({
   onAbrirPantallaCompleta,
   fillViewport = false,
   ocultarSugerencia = false,
+  compacto = false,
+  onStageResize,
   ...svgProps
 }: Props) {
   const styles = useThemedStyles(createStyles);
@@ -67,10 +72,16 @@ export function ZoomableGrowthCurve({
   const responder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponderCapture: (event) => event.nativeEvent.touches.length > 1,
+        onStartShouldSetPanResponder: () => true,
+        onStartShouldSetPanResponderCapture: (event) => event.nativeEvent.touches.length >= 2,
+        onMoveShouldSetPanResponder: (event, state) =>
+          event.nativeEvent.touches.length >= 2 ||
+          (current.current.scale > MIN_ZOOM && Math.hypot(state.dx, state.dy) > 3),
         onMoveShouldSetPanResponderCapture: (event, state) =>
-          event.nativeEvent.touches.length > 1 ||
-          (current.current.scale > MIN_ZOOM && Math.hypot(state.dx, state.dy) > 7),
+          event.nativeEvent.touches.length >= 2 ||
+          (current.current.scale > MIN_ZOOM && Math.hypot(state.dx, state.dy) > 4),
+        onPanResponderTerminationRequest: () => false,
+        onShouldBlockNativeResponder: () => true,
         onPanResponderGrant: (event, state) => {
           gesture.current = {
             start: current.current,
@@ -83,8 +94,9 @@ export function ZoomableGrowthCurve({
           const now = readPinch(event);
           const { pinch, start, dx, dy } = gesture.current;
           if (now && pinch) {
+            const baseDist = Math.max(12, pinch.distance);
             apply(
-              scaleChart(start, (start.scale * now.distance) / pinch.distance, size.current, {
+              scaleChart(start, (start.scale * now.distance) / baseDist, size.current, {
                 x: now.x - pinch.x,
                 y: now.y - pinch.y,
               }),
@@ -95,8 +107,14 @@ export function ZoomableGrowthCurve({
             apply({ scale: start.scale, x: start.x + state.dx - dx, y: start.y + state.dy - dy });
           }
         },
-        onPanResponderRelease: () => setReportedScale(current.current.scale),
-        onPanResponderTerminate: () => setReportedScale(current.current.scale),
+        onPanResponderRelease: () => {
+          gesture.current.pinch = null;
+          setReportedScale(current.current.scale);
+        },
+        onPanResponderTerminate: () => {
+          gesture.current.pinch = null;
+          setReportedScale(current.current.scale);
+        },
       }),
     [apply],
   );
@@ -117,7 +135,7 @@ export function ZoomableGrowthCurve({
 
   const viewportElement = (
     <View
-      {...responder.panHandlers}
+      {...(!fillViewport ? responder.panHandlers : {})}
       style={[
         styles.viewport,
         fillViewport && fittedSize
@@ -149,17 +167,18 @@ export function ZoomableGrowthCurve({
   return (
     <View style={[styles.widget, fillViewport && styles.widgetFill]}>
       <View style={styles.toolbar}>
-        <Text style={styles.title}>Ampliación</Text>
+        <Text style={[styles.title, compacto && styles.compactTitle]}>Ampliación</Text>
         <View style={styles.controls}>
           <ZoomButton
             label="Reducir gráfica"
             text="−"
             disabled={reportedScale <= MIN_ZOOM}
+            compacto={compacto}
             onPress={() => zoom(reportedScale - 0.5)}
           />
           <Text
             accessibilityLabel={`Ampliación al ${Math.round(reportedScale * 100)} por ciento`}
-            style={styles.level}
+            style={[styles.level, compacto && styles.compactLevel]}
           >
             {Math.round(reportedScale * 100)} %
           </Text>
@@ -167,38 +186,46 @@ export function ZoomableGrowthCurve({
             label="Ampliar gráfica"
             text="+"
             disabled={reportedScale >= MAX_ZOOM}
+            compacto={compacto}
             onPress={() => zoom(reportedScale + 0.5)}
           />
           <ZoomButton
             label="Restablecer ampliación"
             text="Restablecer"
             disabled={reportedScale <= MIN_ZOOM}
+            compacto={compacto}
             onPress={() => zoom(MIN_ZOOM)}
           />
           {onAbrirPantallaCompleta ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Ampliar gráfica en pantalla completa"
+              hitSlop={6}
               onPress={onAbrirPantallaCompleta}
               style={({ pressed }) => [
                 styles.button,
                 styles.fullscreenButton,
+                compacto && styles.compactSquareButton,
                 pressed && styles.pressed,
               ]}
             >
-              <KidoLogIcon name="fullscreen" size={18} />
+              <KidoLogIcon name="fullscreen" size={compacto ? 16 : 18} />
             </Pressable>
           ) : null}
         </View>
       </View>
       {fillViewport ? (
         <View
+          {...responder.panHandlers}
           style={styles.stage}
           onLayout={(event) => {
-            const { width, height } = event.nativeEvent.layout;
-            setStageSize((prev) =>
-              prev.width === width && prev.height === height ? prev : { width, height },
-            );
+            const w = Math.floor(event.nativeEvent.layout.width);
+            const h = Math.floor(event.nativeEvent.layout.height);
+            setStageSize((prev) => {
+              if (prev.width === w && prev.height === h) return prev;
+              return { width: w, height: h };
+            });
+            onStageResize?.({ width: w, height: h });
           }}
         >
           {viewportElement}
@@ -222,11 +249,13 @@ function ZoomButton({
   label,
   onPress,
   disabled,
+  compacto = false,
 }: {
   text: string;
   label: string;
   onPress: () => void;
   disabled: boolean;
+  compacto?: boolean;
 }) {
   const styles = useThemedStyles(createStyles);
   return (
@@ -235,14 +264,16 @@ function ZoomButton({
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
+      hitSlop={compacto ? 6 : undefined}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
+        compacto && styles.compactButton,
         pressed && styles.pressed,
         disabled && styles.disabled,
       ]}
     >
-      <Text style={styles.buttonText}>{text}</Text>
+      <Text style={[styles.buttonText, compacto && styles.compactButtonText]}>{text}</Text>
     </Pressable>
   );
 }
@@ -250,15 +281,17 @@ function ZoomButton({
 const createStyles = (theme: KidoLogTheme) =>
   StyleSheet.create({
     widget: { gap: theme.spacing.sm },
-    widgetFill: { flex: 1 },
+    widgetFill: { flex: 1, gap: theme.spacing.xs },
     stage: {
       flex: 1,
       width: '100%',
       alignItems: 'center',
       justifyContent: 'center',
+      overflow: 'hidden',
     },
     fullscreenButton: {
-      width: 44,
+      width: 40,
+      minWidth: 40,
       paddingHorizontal: 0,
     },
     toolbar: {
@@ -268,28 +301,45 @@ const createStyles = (theme: KidoLogTheme) =>
       gap: theme.spacing.xs,
     },
     title: { ...theme.typography.label, color: theme.colors.text, flexGrow: 1 },
+    compactTitle: { fontSize: 12 },
     controls: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       alignItems: 'center',
-      gap: theme.spacing.xs,
+      gap: 6,
     },
     level: {
       color: theme.colors.textMuted,
       ...theme.typography.caption,
       textAlign: 'center',
-      minWidth: 40,
+      minWidth: 38,
+    },
+    compactLevel: {
+      fontSize: 11,
+      minWidth: 34,
     },
     button: {
-      minWidth: 44,
-      minHeight: 44,
-      paddingHorizontal: 6,
+      minWidth: 40,
+      minHeight: 40,
+      paddingHorizontal: 8,
       borderRadius: theme.radius.md,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: theme.colors.primaryLight,
     },
+    compactButton: {
+      minWidth: 32,
+      minHeight: 32,
+      paddingHorizontal: 8,
+      borderRadius: theme.radius.sm,
+    },
+    compactSquareButton: {
+      width: 32,
+      minWidth: 32,
+      minHeight: 32,
+    },
     buttonText: { ...theme.typography.label, color: theme.colors.primaryInk },
+    compactButtonText: { fontSize: 12 },
     pressed: { opacity: 0.65 },
     disabled: { opacity: 0.44 },
     viewport: {
