@@ -15,6 +15,7 @@ export function Masthead({
   onBack,
   actions,
   compact = false,
+  singleLineTitle = false,
 }: {
   title: string;
   description?: string;
@@ -23,6 +24,7 @@ export function Masthead({
   onBack?: () => void;
   actions?: ReactNode;
   compact?: boolean;
+  singleLineTitle?: boolean;
 }) {
   const theme = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -59,6 +61,9 @@ export function Masthead({
               <Text
                 accessibilityRole="header"
                 maxFontSizeMultiplier={1.85}
+                numberOfLines={singleLineTitle ? 1 : undefined}
+                adjustsFontSizeToFit={singleLineTitle}
+                minimumFontScale={singleLineTitle ? 0.78 : undefined}
                 style={[styles.title, compact && styles.compactTitle]}
               >
                 {title}

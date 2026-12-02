@@ -290,16 +290,23 @@ export function construirHtmlReporteClinico(params: {
  * Adapta el HTML del reporte clínico para mostrarlo en la pantalla de vista previa
  * (viewport adaptable con zoom táctil y formato visual tipo hoja de papel).
  */
-export function construirHtmlPrevisualizacionPdf(htmlReporte: string): string {
+export function construirHtmlPrevisualizacionPdf(
+  htmlReporte: string,
+  fondoPantalla = '#EAE6F3',
+): string {
   const previewHead = `  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=4.0, user-scalable=yes" />
   <style>
     @media screen {
-      html { background: #EAE6F3; padding: 12px; }
-      body { max-width: 760px; margin: 0 auto; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 26px rgba(32, 26, 68, 0.14); padding-bottom: 18px; }
+      html { background: ${fondoPantalla}; height: auto; overflow-x: hidden; overflow-y: auto; }
+      body { max-width: 760px; margin: 0 auto; background: transparent; padding: 12px 12px 28px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+      .preview-sheet { background: ${c.surface}; border-radius: 18px; overflow: hidden; box-shadow: 0 10px 26px rgba(32, 26, 68, 0.14); padding-bottom: 18px; }
       main { padding: 16px 14px 0; }
       .charts { margin-top: 18px; padding-top: 16px; border-top: 2px dashed ${c.border}; }
     }
   </style>
 </head>`;
-  return htmlReporte.replace('</head>', previewHead);
+  return htmlReporte
+    .replace('</head>', previewHead)
+    .replace('<body>', '<body>\n  <div class="preview-sheet">')
+    .replace('</body>', '  </div>\n</body>');
 }

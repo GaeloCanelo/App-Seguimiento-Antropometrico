@@ -13,7 +13,7 @@ import {
 import { useApp } from '../../../../viewmodels/AppProvider';
 import { useResultsViewModel } from '../../../../viewmodels/useResultsViewModel';
 import { useDialog, useFeedback } from '../../../../views/components/DialogProvider';
-import { KidoLogIcon } from '../../../../views/components/KidoLogIcon';
+import { KidoLogIcon, type KidoLogIconName } from '../../../../views/components/KidoLogIcon';
 import { Notice, ScreenFeedback, ScreenFrame } from '../../../../views/components/KidoLogUI';
 import { Masthead } from '../../../../views/components/Masthead';
 import { useAppearance, useThemedStyles } from '../../../../views/theme/ThemeProvider';
@@ -26,7 +26,8 @@ export default function VistaPreviaPdfScreen() {
   const dialog = useDialog();
   const feedback = useFeedback();
   const styles = useThemedStyles(createStyles);
-  const { theme, reduceMotion } = useAppearance();
+  const { mode, theme } = useAppearance();
+  const backdropColor = mode === 'dark' ? theme.colors.background : '#EAE6F3';
   const { medico, listo, errorInicializacion } = useApp();
   const { idConsulta } = useLocalSearchParams<{ idConsulta: string }>();
   const { detalle, paciente, historialConsultas, cargando, error } = useResultsViewModel(
@@ -46,8 +47,9 @@ export default function VistaPreviaPdfScreen() {
         detalle,
         historialConsultas,
       }),
+      backdropColor,
     );
-  }, [detalle, historialConsultas, paciente]);
+  }, [backdropColor, detalle, historialConsultas, paciente]);
 
   const volver = () =>
     router.canGoBack() ? router.back() : router.replace(`/paciente/consulta/${idConsulta}/reporte`);
@@ -55,7 +57,7 @@ export default function VistaPreviaPdfScreen() {
   if (!listo || errorInicializacion) {
     return (
       <ScreenFrame
-        masthead={<Masthead title="Vista previa PDF" onBack={volver} compact />}
+        masthead={<Masthead title="Vista previa PDF" onBack={volver} compact singleLineTitle />}
         bottom
       >
         <ScreenFeedback loading={!listo} error={errorInicializacion} empty="" />
@@ -67,7 +69,7 @@ export default function VistaPreviaPdfScreen() {
   if (!detalle || !paciente || !htmlPreview) {
     return (
       <ScreenFrame
-        masthead={<Masthead title="Vista previa PDF" onBack={volver} compact />}
+        masthead={<Masthead title="Vista previa PDF" onBack={volver} compact singleLineTitle />}
         bottom
       >
         <ScreenFeedback loading={cargando} error={error} empty="Consulta no encontrada." />
@@ -114,6 +116,36 @@ export default function VistaPreviaPdfScreen() {
     }
   };
 
+  const renderHeroAction = (
+    tipo: Exclude<AccionPdf, null>,
+    icon: KidoLogIconName,
+    label: string,
+    hint: string,
+  ) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{
+        disabled: accionActiva !== null,
+        busy: accionActiva === tipo,
+      }}
+      disabled={accionActiva !== null}
+      onPress={() => void ejecutarAccion(tipo)}
+      style={({ pressed }) => [
+        styles.heroActionButton,
+        accionActiva !== null && styles.disabled,
+        pressed && styles.pressed,
+      ]}
+    >
+      {accionActiva === tipo ? (
+        <ActivityIndicator size="small" color={theme.colors.onHero} />
+      ) : (
+        <KidoLogIcon name={icon} size={21} color={theme.colors.onHero} />
+      )}
+    </Pressable>
+  );
+
   return (
     <View style={styles.screen}>
       <Masthead
@@ -121,8 +153,33 @@ export default function VistaPreviaPdfScreen() {
         description={filename}
         onBack={volver}
         compact
+        singleLineTitle
+        actions={
+          <>
+            {renderHeroAction(
+              'guardar',
+              'save',
+              'Guardar PDF en el dispositivo',
+              'Elige una carpeta del dispositivo para exportar y guardar el reporte PDF',
+            )}
+            {renderHeroAction(
+              'compartir',
+              'share',
+              'Compartir PDF en otras aplicaciones',
+              'Abre la hoja del sistema para compartir el reporte PDF',
+            )}
+          </>
+        }
       />
-      <View style={styles.previewArea}>
+      {error || actionError ? (
+        <View style={styles.noticeWrap}>
+          <Notice tone="error">{actionError ?? error ?? ''}</Notice>
+        </View>
+      ) : null}
+      <SafeAreaView
+        edges={['bottom', 'left', 'right']}
+        style={[styles.previewArea, { backgroundColor: backdropColor }]}
+      >
         {Platform.OS === 'web' ? (
           createElement('iframe', {
             srcDoc: htmlPreview,
@@ -133,68 +190,14 @@ export default function VistaPreviaPdfScreen() {
           <WebView
             originWhitelist={['*']}
             source={{ html: htmlPreview }}
-            style={styles.webview}
-            scalesPageToFit
+            style={[styles.webview, { backgroundColor: backdropColor }]}
+            containerStyle={[styles.webviewContainer, { backgroundColor: backdropColor }]}
+            scrollEnabled
+            nestedScrollEnabled
+            overScrollMode="content"
             showsVerticalScrollIndicator
           />
         )}
-      </View>
-      {error || actionError ? (
-        <View style={styles.noticeWrap}>
-          <Notice tone="error">{actionError ?? error ?? ''}</Notice>
-        </View>
-      ) : null}
-      <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.footerShell}>
-        <View style={styles.footerBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Guardar PDF en el dispositivo"
-            accessibilityHint="Elige una carpeta del dispositivo para exportar y guardar el archivo PDF"
-            accessibilityState={{
-              disabled: accionActiva !== null,
-              busy: accionActiva === 'guardar',
-            }}
-            disabled={accionActiva !== null}
-            onPress={() => void ejecutarAccion('guardar')}
-            style={({ pressed }) => [
-              styles.iconButton,
-              styles.saveButton,
-              accionActiva !== null && styles.disabled,
-              pressed && styles.pressed,
-              pressed && !reduceMotion && styles.pressedMotion,
-            ]}
-          >
-            {accionActiva === 'guardar' ? (
-              <ActivityIndicator color={theme.colors.onPrimary} />
-            ) : (
-              <KidoLogIcon name="save" size={24} color={theme.colors.onPrimary} />
-            )}
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Compartir PDF en otras aplicaciones"
-            accessibilityHint="Abre la hoja del sistema para compartir el reporte PDF"
-            accessibilityState={{
-              disabled: accionActiva !== null,
-              busy: accionActiva === 'compartir',
-            }}
-            disabled={accionActiva !== null}
-            onPress={() => void ejecutarAccion('compartir')}
-            style={({ pressed }) => [
-              styles.iconButton,
-              styles.shareButton,
-              accionActiva !== null && styles.disabled,
-              pressed && styles.pressed,
-              pressed && !reduceMotion && styles.pressedMotion,
-            ]}
-          >
-            {accionActiva === 'compartir' ? (
-              <ActivityIndicator color={theme.colors.primaryInk} />
-            ) : (
-              <KidoLogIcon name="share" size={24} color={theme.colors.primaryInk} />
-            )}
-          </Pressable>
-        </View>
       </SafeAreaView>
     </View>
   );
@@ -210,46 +213,29 @@ const createStyles = (theme: KidoLogTheme) =>
       flex: 1,
       backgroundColor: '#EAE6F3',
     },
+    webviewContainer: {
+      flex: 1,
+      backgroundColor: '#EAE6F3',
+    },
     webview: {
       flex: 1,
       backgroundColor: '#EAE6F3',
     },
     noticeWrap: {
       paddingHorizontal: theme.spacing.page,
-      paddingTop: theme.spacing.sm,
+      paddingVertical: theme.spacing.xs,
       backgroundColor: theme.colors.background,
     },
-    footerShell: {
-      backgroundColor: theme.colors.surface,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-    },
-    footerBar: {
-      width: '100%',
-      maxWidth: 680,
-      alignSelf: 'center',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.md,
-      paddingHorizontal: theme.spacing.page,
-      paddingVertical: theme.spacing.compact,
-    },
-    iconButton: {
-      flex: 1,
-      height: 54,
-      borderRadius: theme.radius.lg,
+    heroActionButton: {
+      width: 44,
+      height: 44,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    saveButton: {
-      backgroundColor: theme.colors.primary,
-    },
-    shareButton: {
-      backgroundColor: theme.colors.primaryLight,
+      borderRadius: theme.radius.md,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.mastheadBorder,
+      backgroundColor: theme.colors.mastheadWash,
     },
     disabled: { opacity: 0.55 },
-    pressed: { opacity: 0.82 },
-    pressedMotion: { transform: [{ scale: 0.985 }] },
+    pressed: { opacity: 0.65 },
   });
