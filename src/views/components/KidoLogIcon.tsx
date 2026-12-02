@@ -132,6 +132,68 @@ const icons = {
       />
     ),
   },
+  save: {
+    size: 24,
+    artwork: (
+      <>
+        <Path
+          d="M19 21H5C3.89543 21 3 20.1046 3 19V5C3 3.89543 3.89543 3 5 3H16L21 8V19C21 20.1046 20.1046 21 19 21Z"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Path
+          d="M17 21V13H7V21M7 3V8H15"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+      </>
+    ),
+  },
+  share: {
+    size: 24,
+    artwork: (
+      <>
+        <Circle
+          cx="18"
+          cy="5"
+          r="3"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Circle
+          cx="6"
+          cy="12"
+          r="3"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Circle
+          cx="18"
+          cy="19"
+          r="3"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Path
+          d="M8.59 13.51L15.42 17.49M15.41 6.51L8.59 10.49"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+      </>
+    ),
+  },
   avatar: {
     size: 50,
     artwork: <Circle cx="25" cy="25" r="25" fill="currentColor" />,

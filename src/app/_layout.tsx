@@ -90,6 +90,10 @@ function Navigator() {
               name="paciente/consulta/[idConsulta]/reporte"
               options={{ title: 'Reporte PDF' }}
             />
+            <Stack.Screen
+              name="paciente/consulta/[idConsulta]/vista-previa"
+              options={{ title: 'Vista previa PDF' }}
+            />
           </Stack>
         ) : (
           <View style={styles.loading}>

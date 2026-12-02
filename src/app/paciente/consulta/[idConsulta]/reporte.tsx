@@ -1,6 +1,6 @@
 import { folioVisible } from '../../../../views/utils/patientDisplay';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   CATALOGO_INDICADORES,
@@ -9,13 +9,9 @@ import {
   type CodigoIndicador,
 } from '../../../../domain';
 import { construirGeometriaCurvaOMS } from '../../../../services/growthChartBuilder';
-import {
-  construirNombreArchivoPdf,
-  generarYCompartirReportePdf,
-} from '../../../../services/pdfReportService';
+import { construirNombreArchivoPdf } from '../../../../services/pdfReportService';
 import { useResultsViewModel } from '../../../../viewmodels/useResultsViewModel';
 import { ClinicalScreen } from '../../../../views/components/ClinicalScreen';
-import { useDialog } from '../../../../views/components/DialogProvider';
 import { ZoomableGrowthCurve } from '../../../../views/components/ZoomableGrowthCurve';
 import { KidoLogCard } from '../../../../views/components/KidoLogCard';
 import {
@@ -29,11 +25,9 @@ import { PrimaryButton } from '../../../../views/components/PrimaryButton';
 import { useAppearance, useThemedStyles } from '../../../../views/theme/ThemeProvider';
 import type { KidoLogTheme } from '../../../../views/theme/tokens';
 import { displayDate } from '../../../../views/utils/clinicalDisplay';
-import { mensajeEnEspanol } from '../../../../views/utils/formErrors';
 import { indicatorDesign, indicatorOptions } from '../../../../views/utils/indicators';
 
 export default function ReportePdfScreen() {
-  const dialog = useDialog();
   const styles = useThemedStyles(createStyles);
   const { mode, theme } = useAppearance();
   const ui = useUI();
@@ -44,9 +38,6 @@ export default function ReportePdfScreen() {
     true,
   );
   const [indicadorGrafica, setIndicadorGrafica] = useState<CodigoIndicador>('P_E');
-  const [exportando, setExportando] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
-  const exporting = useRef(false);
 
   const chart = useMemo(() => {
     if (!paciente || !detalle) return null;
@@ -89,42 +80,14 @@ export default function ReportePdfScreen() {
     ],
   ];
 
-  const exportar = async () => {
-    if (exporting.current) return;
-    exporting.current = true;
-    setExportando(true);
-    setExportError(null);
-    try {
-      await generarYCompartirReportePdf({
-        paciente,
-        detalle,
-        historialConsultas,
-      });
-      dialog('Exportar PDF', 'Guarda o comparte el reporte desde las opciones del dispositivo.', [
-        { text: 'Cerrar', style: 'cancel' },
-        {
-          text: 'Ver expediente',
-          onPress: () => router.dismissTo(`/paciente/${paciente.id_paciente}`),
-        },
-      ]);
-    } catch (reason) {
-      const msg = mensajeEnEspanol(reason, 'No se pudo crear el documento. Puedes reintentar.');
-      setExportError(msg);
-      dialog('Error al generar PDF', msg, [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Reintentar', onPress: () => void exportar() },
-      ]);
-    } finally {
-      exporting.current = false;
-      setExportando(false);
-    }
-  };
-
   return (
     <ClinicalScreen
       title="Reporte PDF"
       footer={
-        <PrimaryButton title="Exportar o compartir PDF" onPress={exportar} loading={exportando} />
+        <PrimaryButton
+          title="Previsualizar en PDF"
+          onPress={() => router.push(`/paciente/consulta/${consulta.id_consulta}/vista-previa`)}
+        />
       }
     >
       <KidoLogCard style={styles.report}>
@@ -189,7 +152,7 @@ export default function ReportePdfScreen() {
         <Text style={ui.muted}>Clasificación referencial, no diagnóstica.</Text>
       </KidoLogCard>
       <Text style={ui.muted}>Archivo: {filename}</Text>
-      {error || exportError ? <Notice tone="error">{exportError ?? error ?? ''}</Notice> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
     </ClinicalScreen>
   );
 }

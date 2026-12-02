@@ -7,6 +7,7 @@ import {
   renderizarCurvaOmsSvgString,
 } from '../src/services/growthChartBuilder';
 import {
+  construirHtmlPrevisualizacionPdf,
   construirHtmlReporteClinico,
   construirNombreArchivoPdf,
 } from '../src/services/pdfHtmlTemplate';
@@ -279,5 +280,10 @@ describe('Curvas de crecimiento SVG OMS y plantilla de reporte PDF (CU-18, CU-19
     expect(html).toContain(`1 consulta graficada hasta el ${fecha}.`);
     expect(html).toMatch(new RegExp(`<li>${displayDate('2025-06-17')} · [^<]*dominio`, 'i'));
     expect(html).not.toContain('cambia el selector');
+
+    const previewHtml = construirHtmlPrevisualizacionPdf(html);
+    expect(previewHtml).toContain('name="viewport"');
+    expect(previewHtml).toContain('@media screen');
+    expect(previewHtml).toContain('Curvas de crecimiento');
   });
 });

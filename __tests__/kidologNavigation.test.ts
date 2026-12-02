@@ -60,6 +60,11 @@ it.each([
     'paciente/consulta/[idConsulta]/reporte',
     { idConsulta: 'consulta-1' },
   ],
+  [
+    '/paciente/consulta/consulta-1/vista-previa',
+    'paciente/consulta/[idConsulta]/vista-previa',
+    { idConsulta: 'consulta-1' },
+  ],
   ['/cuenta', 'cuenta', undefined],
   ['/paciente/paciente-1/editar', 'paciente/[id]/editar', { id: 'paciente-1' }],
   [

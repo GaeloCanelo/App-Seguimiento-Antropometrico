@@ -1,12 +1,33 @@
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { Platform } from 'react-native';
 import { ConsultaConResultados } from '../data';
 import { Paciente } from '../domain';
-import { construirHtmlReporteClinico, construirNombreArchivoPdf } from './pdfHtmlTemplate';
+import {
+  construirHtmlPrevisualizacionPdf,
+  construirHtmlReporteClinico,
+  construirNombreArchivoPdf,
+} from './pdfHtmlTemplate';
 
-export { construirHtmlReporteClinico, construirNombreArchivoPdf };
+export {
+  construirHtmlPrevisualizacionPdf,
+  construirHtmlReporteClinico,
+  construirNombreArchivoPdf,
+};
+
+export interface ReportePdfParams {
+  paciente: Paciente;
+  detalle: ConsultaConResultados;
+  historialConsultas?: ConsultaConResultados[];
+}
+
+export interface ResultadoGuardadoPdf {
+  guardado: boolean;
+  cancelado: boolean;
+  nombreArchivo: string;
+  uri?: string;
+}
 
 function describirErrorPdf(error: unknown): string {
   if (error instanceof Error && error.message.trim()) return error.message.trim();
@@ -40,49 +61,126 @@ function base64ToUint8Array(base64: string): Uint8Array {
   return out;
 }
 
+function esCancelacionSelector(error: unknown): boolean {
+  const msg = describirErrorPdf(error);
+  return /cancel/i.test(msg);
+}
+
+interface ArchivoPdfCache {
+  nombreArchivo: string;
+  html: string;
+  uri: string | null;
+  bytes: Uint8Array | null;
+}
+
 /**
- * Genera el PDF offline y abre la hoja nativa de guardado/compartición (CU-19).
- * El archivo se renombra exactamente a `[Folio]_[Fecha].pdf` sin incluir el nombre del paciente.
+ * Genera el PDF offline en caché temporal de Expo (`Paths.cache`) y retorna sus bytes y URI.
  */
-export async function generarYCompartirReportePdf(params: {
-  paciente: Paciente;
-  detalle: ConsultaConResultados;
-  historialConsultas?: ConsultaConResultados[];
-}): Promise<string> {
+async function prepararArchivoPdf(params: ReportePdfParams): Promise<ArchivoPdfCache> {
   const html = construirHtmlReporteClinico(params);
   const nombreArchivo = construirNombreArchivoPdf(
     params.paciente.folio_clinico,
     params.detalle.consulta.fecha_consulta,
   );
 
+  if (Platform.OS === 'web') {
+    return { nombreArchivo, html, uri: null, bytes: null };
+  }
+
+  const generado = await Print.printToFileAsync({ html, base64: true });
+  if (!generado?.base64 && !generado?.uri) {
+    throw new Error('el sistema no devolvió el archivo PDF generado');
+  }
+
+  const destino = new File(Paths.cache, nombreArchivo);
+  if (generado.base64) {
+    // En Expo SDK 58, ExponentFileSystem legado ya no existe en Expo Go (cacheDirectory = null)
+    // y expo-print guarda en /cache/Print/ fuera del scope de Expo Go. Escribimos los bytes
+    // directamente con la API moderna File/Paths dentro del sandbox autorizado.
+    const bytes = base64ToUint8Array(generado.base64);
+    destino.create({ intermediates: true, overwrite: true });
+    destino.write(bytes);
+    return { nombreArchivo, html, uri: destino.uri, bytes };
+  }
+
+  const origen = new File(generado.uri);
+  await origen.move(destino, { overwrite: true });
+  const bytes = await destino.bytes();
+  return { nombreArchivo, html, uri: destino.uri, bytes };
+}
+
+/**
+ * Exporta el PDF directamente a una carpeta del dispositivo elegida por el usuario (CU-19).
+ */
+export async function guardarReportePdfEnDispositivo(
+  params: ReportePdfParams,
+): Promise<ResultadoGuardadoPdf> {
+  let uriDestino = '';
+  try {
+    const archivo = await prepararArchivoPdf(params);
+    if (Platform.OS === 'web') {
+      await Print.printAsync({ html: archivo.html });
+      return { guardado: true, cancelado: false, nombreArchivo: archivo.nombreArchivo };
+    }
+    if (!archivo.bytes) {
+      throw new Error('no se pudieron obtener los bytes del documento PDF');
+    }
+
+    let carpeta: Directory;
+    try {
+      carpeta = await Directory.pickDirectoryAsync();
+    } catch (error) {
+      if (esCancelacionSelector(error)) {
+        return { guardado: false, cancelado: true, nombreArchivo: archivo.nombreArchivo };
+      }
+      throw error;
+    }
+
+    let destino: File;
+    try {
+      destino = carpeta.createFile(archivo.nombreArchivo, 'application/pdf');
+    } catch (error) {
+      if (carpeta.uri.startsWith('file://')) {
+        destino = new File(carpeta, archivo.nombreArchivo);
+        destino.create({ intermediates: true, overwrite: true });
+      } else {
+        throw error;
+      }
+    }
+
+    uriDestino = destino.uri;
+    destino.write(archivo.bytes);
+    return {
+      guardado: true,
+      cancelado: false,
+      nombreArchivo: archivo.nombreArchivo,
+      uri: destino.uri,
+    };
+  } catch (error) {
+    const rutaInfo = uriDestino ? ` [${uriDestino}]` : '';
+    throw new Error(
+      `No fue posible guardar el PDF en el dispositivo (${describirErrorPdf(error)}${rutaInfo}).`,
+    );
+  }
+}
+
+/**
+ * Genera el PDF offline y abre la hoja nativa para compartir con otras aplicaciones (CU-19).
+ * El archivo se renombra exactamente a `[Folio]_[Fecha].pdf` sin incluir el nombre del paciente.
+ */
+export async function compartirReportePdf(params: ReportePdfParams): Promise<string> {
   let uriCompartir = '';
   try {
+    const archivo = await prepararArchivoPdf(params);
     if (Platform.OS === 'web') {
-      await Print.printAsync({ html });
-      return nombreArchivo;
+      await Print.printAsync({ html: archivo.html });
+      return archivo.nombreArchivo;
+    }
+    if (!archivo.uri) {
+      throw new Error('el archivo PDF temporal no tiene una ruta válida');
     }
 
-    const generado = await Print.printToFileAsync({ html, base64: true });
-    if (!generado?.base64 && !generado?.uri) {
-      throw new Error('el sistema no devolvió el archivo PDF generado');
-    }
-
-    if (generado.base64) {
-      // En Expo SDK 58, ExponentFileSystem legado ya no existe en Expo Go (cacheDirectory = null)
-      // y expo-print guarda en /cache/Print/ fuera del scope de Expo Go. Escribimos los bytes
-      // directamente con la API moderna File/Paths dentro del sandbox autorizado.
-      const bytes = base64ToUint8Array(generado.base64);
-      const destino = new File(Paths.cache, nombreArchivo);
-      destino.create({ intermediates: true, overwrite: true });
-      destino.write(bytes);
-      uriCompartir = destino.uri;
-    } else {
-      const origen = new File(generado.uri);
-      const destino = new File(Paths.cache, nombreArchivo);
-      await origen.move(destino, { overwrite: true });
-      uriCompartir = destino.uri;
-    }
-
+    uriCompartir = archivo.uri;
     if (!(await isAvailableAsync())) {
       throw new Error('la hoja de compartición no está disponible en este dispositivo');
     }
@@ -90,7 +188,7 @@ export async function generarYCompartirReportePdf(params: {
     await shareAsync(uriCompartir, {
       UTI: 'com.adobe.pdf',
       mimeType: 'application/pdf',
-      dialogTitle: nombreArchivo,
+      dialogTitle: archivo.nombreArchivo,
     });
 
     return uriCompartir;
@@ -101,3 +199,5 @@ export async function generarYCompartirReportePdf(params: {
     );
   }
 }
+
+export const generarYCompartirReportePdf = compartirReportePdf;
