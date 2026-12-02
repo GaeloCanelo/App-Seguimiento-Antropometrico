@@ -74,21 +74,24 @@ export function FullscreenGrowthCurveModal({
   const [selectedId, setSelectedId] = useState<string | null>(idConsultaInicial ?? null);
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [translucido, setTranslucido] = useState(false);
-  const [draggingBubble, setDraggingBubble] = useState(false);
   const [zoomScale, setZoomScale] = useState(MIN_ZOOM);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [bodySize, setBodySize] = useState({ width: 0, height: 0 });
-  const [bubbleSize, setBubbleSize] = useState({ width: 226, height: 152 });
+  const [bubbleSize, setBubbleSize] = useState({ width: 232, height: 156 });
 
   const zoomRef = useRef<ZoomableGrowthCurveHandle>(null);
   const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bubblePos = useRef(new Animated.ValueXY({ x: 8, y: 8 })).current;
+  const dragOpacity = useRef(new Animated.Value(1)).current;
   const bubbleCoord = useRef({ x: 8, y: 8 });
   const dragOrigin = useRef({ x: 8, y: 8 });
+  const isDraggingRef = useRef(false);
+  const bodySizeRef = useRef({ width: 0, height: 0 });
+  const bubbleSizeRef = useRef({ width: 232, height: 156 });
   const initializedBubblePos = useRef(false);
 
   const clampBubble = useMemo(
-    () => (x: number, y: number, bSize = bodySize, cardSize = bubbleSize) => {
+    () => (x: number, y: number, bSize = bodySizeRef.current, cardSize = bubbleSizeRef.current) => {
       const maxX = Math.max(8, bSize.width - cardSize.width - 8);
       const maxY = Math.max(8, bSize.height - cardSize.height - 8);
       return {
@@ -96,7 +99,7 @@ export function FullscreenGrowthCurveModal({
         y: Math.max(8, Math.min(maxY, y)),
       };
     },
-    [bodySize, bubbleSize],
+    [],
   );
 
   // Limpia cualquier temporizador de transición pendiente al desmontar.
@@ -164,44 +167,25 @@ export function FullscreenGrowthCurveModal({
     };
   }, [visible]);
 
-  // PanResponder dedicado en la barra superior de arrastre para mover al primer contacto.
-  const handlePanResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onStartShouldSetPanResponderCapture: () => false,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderTerminationRequest: () => false,
-        onShouldBlockNativeResponder: () => true,
-        onPanResponderGrant: () => {
-          dragOrigin.current = bubbleCoord.current;
-          setDraggingBubble(true);
-        },
-        onPanResponderMove: (_, gesture) => {
-          const next = clampBubble(
-            dragOrigin.current.x + gesture.dx,
-            dragOrigin.current.y + gesture.dy,
-          );
-          bubbleCoord.current = next;
-          bubblePos.setValue(next);
-        },
-        onPanResponderRelease: () => setDraggingBubble(false),
-        onPanResponderTerminate: () => setDraggingBubble(false),
-      }),
-    [bubblePos, clampBubble],
-  );
-
-  // PanResponder en el cuerpo de la burbuja: cede clics a botones y arrastra al mover > 3px.
+  // PanResponder único en toda la tarjeta: arrastrable desde cualquier área sin interferir con botones.
   const cardPanResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponderCapture: (_, gesture) => Math.hypot(gesture.dx, gesture.dy) > 3,
+        onStartShouldSetPanResponder: (event) => event.nativeEvent.touches.length === 1,
+        onMoveShouldSetPanResponder: (event, gesture) =>
+          !isDraggingRef.current &&
+          event.nativeEvent.touches.length === 1 &&
+          Math.hypot(gesture.dx, gesture.dy) > 10,
+        onMoveShouldSetPanResponderCapture: (event, gesture) =>
+          !isDraggingRef.current &&
+          event.nativeEvent.touches.length === 1 &&
+          Math.hypot(gesture.dx, gesture.dy) > 12,
         onPanResponderTerminationRequest: () => false,
         onShouldBlockNativeResponder: () => true,
         onPanResponderGrant: () => {
+          isDraggingRef.current = true;
           dragOrigin.current = bubbleCoord.current;
-          setDraggingBubble(true);
+          dragOpacity.setValue(0.84);
         },
         onPanResponderMove: (_, gesture) => {
           const next = clampBubble(
@@ -211,10 +195,16 @@ export function FullscreenGrowthCurveModal({
           bubbleCoord.current = next;
           bubblePos.setValue(next);
         },
-        onPanResponderRelease: () => setDraggingBubble(false),
-        onPanResponderTerminate: () => setDraggingBubble(false),
+        onPanResponderRelease: () => {
+          isDraggingRef.current = false;
+          dragOpacity.setValue(1);
+        },
+        onPanResponderTerminate: () => {
+          isDraggingRef.current = false;
+          dragOpacity.setValue(1);
+        },
       }),
-    [bubblePos, clampBubble],
+    [bubblePos, clampBubble, dragOpacity],
   );
 
   const chartDims = useMemo(() => {
@@ -287,11 +277,11 @@ export function FullscreenGrowthCurveModal({
     }, 220);
   };
 
-  const bubbleOpacity = draggingBubble ? 0.52 : translucido ? 0.42 : 0.92;
+  const bubbleAlpha = translucido ? 0.42 : 0.92;
   const bubbleBg =
     mode === 'dark'
-      ? `rgba(29, 25, 43, ${bubbleOpacity})`
-      : `rgba(255, 255, 255, ${bubbleOpacity})`;
+      ? `rgba(29, 25, 43, ${bubbleAlpha})`
+      : `rgba(255, 255, 255, ${bubbleAlpha})`;
 
   const floatingConsultation = point ? (
     <Animated.View
@@ -299,6 +289,7 @@ export function FullscreenGrowthCurveModal({
       onLayout={(event) => {
         const w = Math.ceil(event.nativeEvent.layout.width);
         const h = Math.ceil(event.nativeEvent.layout.height);
+        bubbleSizeRef.current = { width: w, height: h };
         setBubbleSize((prev) =>
           prev.width === w && prev.height === h ? prev : { width: w, height: h },
         );
@@ -308,11 +299,12 @@ export function FullscreenGrowthCurveModal({
         {
           borderColor: tone.ink,
           backgroundColor: bubbleBg,
+          opacity: dragOpacity,
           transform: [{ translateX: bubblePos.x }, { translateY: bubblePos.y }],
         },
       ]}
     >
-      <View {...handlePanResponder.panHandlers} style={styles.bubbleHeader}>
+      <View style={styles.bubbleHeader}>
         <View style={styles.dragGripWrap}>
           <View style={[styles.dragGrip, { backgroundColor: theme.colors.border }]} />
           <Text style={styles.bubbleHeaderLabel}>Consulta seleccionada</Text>
@@ -511,6 +503,7 @@ export function FullscreenGrowthCurveModal({
             onLayout={(event) => {
               const w = Math.floor(event.nativeEvent.layout.width);
               const h = Math.floor(event.nativeEvent.layout.height);
+              bodySizeRef.current = { width: w, height: h };
               setBodySize((prev) =>
                 prev.width === w && prev.height === h ? prev : { width: w, height: h },
               );

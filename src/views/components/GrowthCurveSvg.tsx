@@ -35,14 +35,78 @@ export function GrowthCurveSvg({
       ? first.puntosStr + ' ' + last.puntosStr.trim().split(/\s+/).reverse().join(' ')
       : null;
   const aspectRatio = geometria.ancho / geometria.alto;
-  const invScale = 1 / Math.max(1, Math.min(2.6, zoomLevel));
+  const viewZoom = Math.max(1, Math.min(3, zoomLevel));
+  const invScale = 1 / viewZoom;
+  const majorFont = Math.max(6.4, 9.6 * invScale);
+  const minorFont = Math.max(5.5, 8.0 * invScale);
+  const pillFont = Math.max(5.8, 8.4 * invScale);
+
   const selectedPoint = idConsultaSeleccionada
     ? (geometria.puntosPaciente.find((p) => p.id_consulta === idConsultaSeleccionada) ?? null)
     : null;
 
+  // Geometría exacta de las etiquetas de intersección (X/Y) para centrar texto y suprimir marcas cercanas.
+  const yPill = selectedPoint
+    ? (() => {
+        const text = selectedPoint.valorObservado.toFixed(2);
+        const height = pillFont * 1.58;
+        const padX = Math.max(2.5, 4 * invScale);
+        const width = Math.min(
+          geometria.padLeft - 18,
+          Math.max(pillFont * 3.0, text.length * pillFont * 0.6 + padX * 2),
+        );
+        const right = geometria.padLeft - 3;
+        const x = right - width;
+        const y = Math.max(
+          geometria.padTop - height / 2,
+          Math.min(yFin - height / 2, selectedPoint.svgY - height / 2),
+        );
+        const centerY = y + height / 2;
+        return {
+          text,
+          x,
+          y,
+          width,
+          height,
+          centerY,
+          textX: right - padX,
+          textY: centerY + pillFont * 0.34,
+        };
+      })()
+    : null;
+
+  const xPill = selectedPoint
+    ? (() => {
+        const text =
+          geometria.indicador === 'P_T'
+            ? `${selectedPoint.ejeXValor.toFixed(1)}`
+            : `${(selectedPoint.ejeXValor / 30.4375).toFixed(1)}m`;
+        const height = pillFont * 1.58;
+        const padX = Math.max(3, 4.5 * invScale);
+        const width = Math.max(pillFont * 3.2, text.length * pillFont * 0.6 + padX * 2);
+        const centerX = Math.max(
+          geometria.padLeft + width / 2 - 4,
+          Math.min(xFin - width / 2 + 4, selectedPoint.svgX),
+        );
+        const y = yFin + 3;
+        return {
+          text,
+          x: centerX - width / 2,
+          y,
+          width,
+          height,
+          centerX,
+          textY: y + height * 0.5 + pillFont * 0.34,
+        };
+      })()
+    : null;
+
+  const yClearanceMajor = yPill ? yPill.height / 2 + majorFont * 0.65 + 1.5 * invScale : 0;
+  const yClearanceMinor = yPill ? yPill.height / 2 + minorFont * 0.65 + 1.5 * invScale : 0;
+
   // Subdivisión dinámica de ejes cuando el usuario amplía la gráfica (>= 1.4x).
   const subDivY = zoomLevel >= 2.2 ? 4 : zoomLevel >= 1.4 ? 2 : 1;
-  const minorY: Array<{ pos: number; label: string }> = [];
+  const minorY: Array<{ pos: number; label: string; showLabel: boolean }> = [];
   if (subDivY > 1) {
     for (let i = 0; i < geometria.marcasY.length - 1; i++) {
       const a = geometria.marcasY[i];
@@ -51,9 +115,14 @@ export function GrowthCurveSvg({
         const frac = s / subDivY;
         const val = a.valor + (b.valor - a.valor) * frac;
         const pos = a.pos + (b.pos - a.pos) * frac;
+        const clearOfMajor = geometria.marcasY.every(
+          (mj) => Math.abs(mj.pos - pos) >= minorFont * 1.35,
+        );
+        const clearOfPill = !yPill || Math.abs(pos - yPill.centerY) >= yClearanceMinor;
         minorY.push({
           pos,
           label: val >= 100 ? val.toFixed(1) : val.toFixed(2),
+          showLabel: clearOfMajor && clearOfPill,
         });
       }
     }
@@ -101,40 +170,47 @@ export function GrowthCurveSvg({
               strokeWidth={0.75 * invScale}
               strokeDasharray="2,2"
             />
-            <SvgText
-              x={geometria.padLeft - 5}
-              y={m.pos + 2.5 * invScale}
-              textAnchor="end"
-              fontSize={Math.max(5.2, 8.2 * invScale)}
-              fill={theme.colors.textMuted}
-              fillOpacity={0.85}
-            >
-              {m.label}
-            </SvgText>
+            {m.showLabel ? (
+              <SvgText
+                x={geometria.padLeft - 5}
+                y={m.pos + minorFont * 0.34}
+                textAnchor="end"
+                fontSize={minorFont}
+                fill={theme.colors.textMuted}
+                fillOpacity={0.85}
+              >
+                {m.label}
+              </SvgText>
+            ) : null}
           </G>
         ))}
-        {geometria.marcasY.map((m, idx) => (
-          <G key={`y-${idx}`}>
-            <Line
-              x1={geometria.padLeft}
-              y1={m.pos}
-              x2={xFin}
-              y2={m.pos}
-              stroke={tone.ink}
-              strokeOpacity={0.14}
-              strokeWidth={Math.max(0.55, invScale)}
-            />
-            <SvgText
-              x={geometria.padLeft - 6}
-              y={m.pos + 3}
-              textAnchor="end"
-              fontSize={Math.max(6.8, 10 * invScale)}
-              fill={theme.colors.textMuted}
-            >
-              {m.etiqueta}
-            </SvgText>
-          </G>
-        ))}
+        {geometria.marcasY.map((m, idx) => {
+          const showLabel = !yPill || Math.abs(m.pos - yPill.centerY) >= yClearanceMajor;
+          return (
+            <G key={`y-${idx}`}>
+              <Line
+                x1={geometria.padLeft}
+                y1={m.pos}
+                x2={xFin}
+                y2={m.pos}
+                stroke={tone.ink}
+                strokeOpacity={0.14}
+                strokeWidth={Math.max(0.55, invScale)}
+              />
+              {showLabel ? (
+                <SvgText
+                  x={geometria.padLeft - 6}
+                  y={m.pos + majorFont * 0.34}
+                  textAnchor="end"
+                  fontSize={majorFont}
+                  fill={theme.colors.textMuted}
+                >
+                  {m.etiqueta}
+                </SvgText>
+              ) : null}
+            </G>
+          );
+        })}
 
         {/* Rejilla vertical (eje X) + subdivisiones al ampliar */}
         {minorX.map((m, idx) => (
@@ -150,28 +226,36 @@ export function GrowthCurveSvg({
             strokeDasharray="2,2"
           />
         ))}
-        {geometria.marcasX.map((m, idx) => (
-          <G key={`x-${idx}`}>
-            <Line
-              x1={m.pos}
-              y1={geometria.padTop}
-              x2={m.pos}
-              y2={yFin}
-              stroke={tone.ink}
-              strokeOpacity={0.14}
-              strokeWidth={Math.max(0.55, invScale)}
-            />
-            <SvgText
-              x={m.pos}
-              y={yFin + 13}
-              textAnchor="middle"
-              fontSize={Math.max(6.8, 10 * invScale)}
-              fill={theme.colors.textMuted}
-            >
-              {m.etiqueta}
-            </SvgText>
-          </G>
-        ))}
+        {geometria.marcasX.map((m, idx) => {
+          const tickHalfW = (m.etiqueta.length * majorFont * 0.62) / 2;
+          const showLabel =
+            !xPill ||
+            Math.abs(m.pos - xPill.centerX) >= xPill.width / 2 + tickHalfW + 3 * invScale;
+          return (
+            <G key={`x-${idx}`}>
+              <Line
+                x1={m.pos}
+                y1={geometria.padTop}
+                x2={m.pos}
+                y2={yFin}
+                stroke={tone.ink}
+                strokeOpacity={0.14}
+                strokeWidth={Math.max(0.55, invScale)}
+              />
+              {showLabel ? (
+                <SvgText
+                  x={m.pos}
+                  y={yFin + 3 + majorFont * 1.15}
+                  textAnchor="middle"
+                  fontSize={majorFont}
+                  fill={theme.colors.textMuted}
+                >
+                  {m.etiqueta}
+                </SvgText>
+              ) : null}
+            </G>
+          );
+        })}
 
         {/* Ejes principales */}
         <Line
@@ -222,7 +306,7 @@ export function GrowthCurveSvg({
         })}
 
         {/* Guías de intersección exacta hacia ambos ejes para el punto seleccionado */}
-        {selectedPoint ? (
+        {selectedPoint && yPill && xPill ? (
           <G>
             <Line
               x1={geometria.padLeft}
@@ -245,42 +329,40 @@ export function GrowthCurveSvg({
               strokeDasharray="3,3"
             />
             <Rect
-              x={2}
-              y={selectedPoint.svgY - 8 * invScale}
-              width={geometria.padLeft - 6}
-              height={16 * invScale}
+              x={yPill.x}
+              y={yPill.y}
+              width={yPill.width}
+              height={yPill.height}
               rx={4 * invScale}
               fill={tone.ink}
             />
             <SvgText
-              x={geometria.padLeft - 7}
-              y={selectedPoint.svgY + 3 * invScale}
+              x={yPill.textX}
+              y={yPill.textY}
               textAnchor="end"
-              fontSize={Math.max(6.2, 8.8 * invScale)}
+              fontSize={pillFont}
               fontWeight="bold"
               fill={tone.onInk}
             >
-              {selectedPoint.valorObservado.toFixed(2)}
+              {yPill.text}
             </SvgText>
             <Rect
-              x={selectedPoint.svgX - 18 * invScale}
-              y={yFin + 2}
-              width={36 * invScale}
-              height={14 * invScale}
+              x={xPill.x}
+              y={xPill.y}
+              width={xPill.width}
+              height={xPill.height}
               rx={4 * invScale}
               fill={tone.ink}
             />
             <SvgText
-              x={selectedPoint.svgX}
-              y={yFin + 11.5 * invScale}
+              x={xPill.centerX}
+              y={xPill.textY}
               textAnchor="middle"
-              fontSize={Math.max(6, 8.2 * invScale)}
+              fontSize={pillFont}
               fontWeight="bold"
               fill={tone.onInk}
             >
-              {geometria.indicador === 'P_T'
-                ? `${selectedPoint.ejeXValor.toFixed(1)}`
-                : `${(selectedPoint.ejeXValor / 30.4375).toFixed(1)}m`}
+              {xPill.text}
             </SvgText>
           </G>
         ) : null}
@@ -339,21 +421,21 @@ export function GrowthCurveSvg({
           x={(geometria.padLeft + xFin) / 2}
           y={geometria.alto - 6}
           textAnchor="middle"
-          fontSize={11}
+          fontSize={10.5}
           fontWeight="bold"
           fill={tone.ink}
         >
           {geometria.tituloEjeX}
         </SvgText>
         <SvgText
-          x={14}
+          x={10}
           y={(geometria.padTop + yFin) / 2}
           textAnchor="middle"
-          fontSize={11}
+          fontSize={10}
           fontWeight="bold"
           fill={tone.ink}
           rotation={-90}
-          originX={14}
+          originX={10}
           originY={(geometria.padTop + yFin) / 2}
         >
           {geometria.unidadY}

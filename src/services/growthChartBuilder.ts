@@ -140,10 +140,10 @@ export function construirGeometriaCurvaOMS(params: {
 }): GeometriaCurvaOMS {
   const ancho = params.ancho ?? 640;
   const alto = params.alto ?? 360;
-  const padLeft = 48;
+  const padLeft = 56;
   const padRight = 38;
   const padTop = 20;
-  const padBottom = 38;
+  const padBottom = 42;
 
   const tipoTablaPT = params.tipoTablaPT ?? inferirTablaPTInicial(params.consultas);
   const niveles = params.vista === 'Z' ? NIVELES_Z : NIVELES_PERCENTIL;
@@ -393,7 +393,7 @@ export function renderizarCurvaOmsSvgString(geo: GeometriaCurvaOMS): string {
     ${curvas}
     ${trayectoria}
     ${puntos}
-    <text x="${(geo.padLeft + xFin) / 2}" y="${geo.alto - 6}" text-anchor="middle" font-size="11" font-weight="bold" fill="${tone.ink}">${geo.tituloEjeX}</text>
-    <text x="12" y="${(geo.padTop + yFin) / 2}" text-anchor="middle" font-size="11" font-weight="bold" fill="${tone.ink}" transform="rotate(-90 12 ${(geo.padTop + yFin) / 2})">${geo.unidadY}</text>
+    <text x="${(geo.padLeft + xFin) / 2}" y="${geo.alto - 6}" text-anchor="middle" font-size="10.5" font-weight="bold" fill="${tone.ink}">${geo.tituloEjeX}</text>
+    <text x="10" y="${(geo.padTop + yFin) / 2}" text-anchor="middle" font-size="10" font-weight="bold" fill="${tone.ink}" transform="rotate(-90 10 ${(geo.padTop + yFin) / 2})">${geo.unidadY}</text>
   </svg>`;
 }
