@@ -274,6 +274,7 @@ export function Choices<T extends string>({
   options: ReadonlyArray<{
     value: T;
     label: string;
+    icon?: DesignAsset;
     color?: string;
     surface?: string;
     selectedColor?: string;
@@ -284,6 +285,7 @@ export function Choices<T extends string>({
 }) {
   const styles = useThemedStyles(createStyles);
   const ui = useUI();
+  const hasIcons = options.some((option) => Boolean(option.icon));
   return (
     <View style={styles.choicesGroup}>
       {label ? <Text style={ui.title}>{label}</Text> : null}
@@ -304,13 +306,18 @@ export function Choices<T extends string>({
               onPress={() => onChange(option.value)}
               style={[
                 styles.choice,
+                hasIcons && styles.choiceStacked,
                 selected && styles.selected,
                 backgroundColor ? { backgroundColor } : null,
               ]}
             >
+              {option.icon ? (
+                <DesignSvg name={option.icon} size={15} tint={color} />
+              ) : null}
               <Text
                 style={[
                   styles.choiceText,
+                  hasIcons && styles.choiceTextCompact,
                   selected && styles.selectedText,
                   color ? { color } : null,
                 ]}
@@ -412,7 +419,14 @@ const createStyles = (theme: KidoLogTheme) =>
       justifyContent: 'center',
       alignItems: 'center',
     },
+    choiceStacked: {
+      gap: 3,
+      paddingVertical: 6,
+      paddingHorizontal: 3,
+      minHeight: 50,
+    },
     selected: { backgroundColor: theme.colors.primary },
     choiceText: { color: theme.colors.primaryInk, ...theme.typography.label, textAlign: 'center' },
+    choiceTextCompact: { fontSize: 11 },
     selectedText: { color: theme.colors.onPrimary },
   });

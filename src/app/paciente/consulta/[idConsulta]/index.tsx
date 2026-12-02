@@ -79,11 +79,6 @@ export default function ConsultaResultadosScreen() {
   const opciones = () =>
     dialog('Opciones de consulta', undefined, [
       { text: 'Editar consulta', onPress: () => router.push(`${consultationRoute}/editar`) },
-      {
-        text: 'Sobre los resultados',
-        onPress: () =>
-          dialog('Sobre los resultados', clinicalInfo, [{ text: 'Cerrar', style: 'cancel' }]),
-      },
       { text: 'Eliminar consulta', style: 'destructive', onPress: borrar },
       { text: 'Cancelar', style: 'cancel' },
     ]);

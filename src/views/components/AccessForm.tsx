@@ -4,9 +4,17 @@ import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../../viewmodels/AppProvider';
 import { useThemedStyles } from '../theme/ThemeProvider';
 import type { KidoLogTheme } from '../theme/tokens';
-import { mensajeEnEspanol, validarCamposAcceso, type AuthErrors } from '../utils/formErrors';
+import {
+  MAX_EMAIL_LENGTH,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  mensajeEnEspanol,
+  validarCamposAcceso,
+  type AuthErrors,
+} from '../utils/formErrors';
 import { AuthFooter, AuthScreen } from './AuthScreen';
 import { FormField } from './FormField';
+import { KidoLogIcon } from './KidoLogIcon';
 import { Notice, useUI } from './KidoLogUI';
 import { PrimaryButton } from './PrimaryButton';
 
@@ -131,6 +139,7 @@ export function AccessForm({ flow }: { flow: Flow }) {
             value={email}
             onChangeText={(value) => update('email', value)}
             error={errors.email}
+            maxLength={MAX_EMAIL_LENGTH}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
@@ -146,7 +155,8 @@ export function AccessForm({ flow }: { flow: Flow }) {
               value={password}
               onChangeText={(value) => update('password', value)}
               error={errors.password}
-              hint={register ? 'Usa al menos 8 caracteres.' : undefined}
+              maxLength={MAX_PASSWORD_LENGTH}
+              hint={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres.`}
               secureTextEntry={hidden}
               autoComplete={register ? 'new-password' : 'current-password'}
               placeholder={register ? 'Crea una contraseña' : 'Escribe tu contraseña'}
@@ -156,10 +166,11 @@ export function AccessForm({ flow }: { flow: Flow }) {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={hidden ? 'Mostrar contraseña' : 'Ocultar contraseña'}
+                  hitSlop={6}
                   style={styles.reveal}
                   onPress={() => setHidden((value) => !value)}
                 >
-                  <Text style={ui.link}>{hidden ? 'Ver' : 'Ocultar'}</Text>
+                  <KidoLogIcon name={hidden ? 'eye' : 'eyeOff'} size={20} />
                 </Pressable>
               }
             />
@@ -171,11 +182,23 @@ export function AccessForm({ flow }: { flow: Flow }) {
               value={confirmation}
               onChangeText={(value) => update('confirmation', value)}
               error={errors.confirmation}
+              maxLength={MAX_PASSWORD_LENGTH}
               secureTextEntry={hidden}
               autoComplete="new-password"
               placeholder="Repite tu contraseña"
               returnKeyType="go"
               onSubmitEditing={() => void submit()}
+              suffix={
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={hidden ? 'Mostrar contraseña' : 'Ocultar contraseña'}
+                  hitSlop={6}
+                  style={styles.reveal}
+                  onPress={() => setHidden((value) => !value)}
+                >
+                  <KidoLogIcon name={hidden ? 'eye' : 'eyeOff'} size={20} />
+                </Pressable>
+              }
             />
           ) : null}
           {flow === 'login' ? (

@@ -48,6 +48,7 @@ export function indicatorOptions(mode: ColorMode) {
     return {
       value,
       label: design.label,
+      icon: design.icon,
       color: tone.ink,
       surface: tone.surface,
       selectedColor: tone.onInk,

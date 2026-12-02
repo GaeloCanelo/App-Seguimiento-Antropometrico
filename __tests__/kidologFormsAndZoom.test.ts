@@ -12,12 +12,30 @@ it('genera el folio sin prefijo, abrevia solo los folios automáticos anteriores
   expect(edadPaciente('2026-01-31', '2026-03-01')).not.toMatch(/-\d/);
 });
 
-it('localiza errores técnicos y valida el registro sin imponer un mínimo nuevo al inicio de sesión', () => {
+it('localiza errores técnicos y valida formato, longitud mínima y límites en acceso y registro', () => {
   expect(validarCamposAcceso({ email: 'malo', password: '' })).toMatchObject({
     email: expect.any(String),
     password: expect.any(String),
   });
-  expect(validarCamposAcceso({ email: 'cuenta@example.test', password: '123' })).toEqual({});
+  expect(validarCamposAcceso({ email: 'cuenta@example.test', password: '123' })).toMatchObject({
+    password: 'Usa al menos 8 caracteres.',
+  });
+  expect(
+    validarCamposAcceso({ email: 'cuenta@example.test', password: '        ' }),
+  ).toMatchObject({
+    password: 'La contraseña no puede contener solo espacios.',
+  });
+  expect(
+    validarCamposAcceso({
+      email: 'cuenta@example.test',
+      password: 'x'.repeat(65),
+    }),
+  ).toMatchObject({
+    password: 'La contraseña no puede superar 64 caracteres.',
+  });
+  expect(
+    validarCamposAcceso({ email: 'cuenta@example.test', password: 'MiClave123' }),
+  ).toEqual({});
   expect(
     validarCamposAcceso({ email: 'cuenta@example.test', password: '123', confirmation: '456' }),
   ).toMatchObject({

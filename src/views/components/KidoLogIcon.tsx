@@ -200,6 +200,116 @@ const icons = {
       </>
     ),
   },
+  eyeOff: {
+    size: 24,
+    artwork: (
+      <>
+        <Path
+          d="M3 3L21 21"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Path
+          d="M10.58 10.58C10.21 10.96 10 11.46 10 12C10 13.1 10.9 14 12 14C12.54 14 13.04 13.79 13.42 13.42"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Path
+          d="M17.36 17.36C15.79 18.39 13.96 19 12 19C7.4 19 3.6 16.1 2 12C2.96 9.53 4.65 7.49 6.82 6.24"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Path
+          d="M9.88 5.24C10.57 5.08 11.28 5 12 5C16.6 5 20.4 7.9 22 12C21.37 13.62 20.41 15.05 19.2 16.2"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+      </>
+    ),
+  },
+  reset: {
+    size: 24,
+    artwork: (
+      <>
+        <Path
+          d="M3 12C3 7.03 7.03 3 12 3C14.87 3 17.43 4.35 19.08 6.45L21 8.5"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Path
+          d="M21 3V8.5H15.5"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Path
+          d="M21 12C21 16.97 16.97 21 12 21C8.76 21 5.92 19.29 4.33 16.72"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+      </>
+    ),
+  },
+  weight: {
+    size: 24,
+    artwork: (
+      <Path
+        d="M9 7V5.5C9 3.84 10.34 2.5 12 2.5C13.66 2.5 15 3.84 15 5.5V7M6.5 8H17.5L19.5 19C19.65 19.83 19.01 20.5 18.17 20.5H5.83C4.99 20.5 4.35 19.83 4.5 19L6.5 8Z"
+        strokeWidth="1.85"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="currentColor"
+      />
+    ),
+  },
+  stature: {
+    size: 24,
+    artwork: (
+      <Path
+        d="M5 3.5H19M5 20.5H19M12 5.5V18.5M9.5 8L12 5.5L14.5 8M9.5 16L12 18.5L14.5 16"
+        strokeWidth="1.85"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="currentColor"
+      />
+    ),
+  },
+  tape: {
+    size: 24,
+    artwork: (
+      <>
+        <Circle
+          cx="11"
+          cy="11.5"
+          r="6.5"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+        <Path
+          d="M11 18H21M18 15.5V18M15 15.5V18M8.5 9V11M11 8.5V11M13.5 9V11"
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          stroke="currentColor"
+        />
+      </>
+    ),
+  },
   save: {
     size: 24,
     artwork: (

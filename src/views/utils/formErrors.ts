@@ -36,19 +36,37 @@ export function mensajeEnEspanol(reason: unknown, fallback: string): string {
   return !code && isAppMessage ? message : fallback;
 }
 
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 64;
+export const MAX_EMAIL_LENGTH = 120;
+
 type AuthInput = { email: string; password?: string; confirmation?: string };
 export type AuthErrors = Partial<Record<keyof AuthInput, string>>;
 
 export function validarCamposAcceso({ email, password, confirmation }: AuthInput): AuthErrors {
   const errors: AuthErrors = {};
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-    errors.email = email.trim()
-      ? 'Revisa el formato del correo electrónico.'
-      : 'Escribe tu correo electrónico.';
+  const cleanEmail = email.trim();
+  if (!cleanEmail) {
+    errors.email = 'Escribe tu correo electrónico.';
+  } else if (cleanEmail.length > MAX_EMAIL_LENGTH) {
+    errors.email = `El correo no puede superar ${MAX_EMAIL_LENGTH} caracteres.`;
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+    errors.email = 'Revisa el formato del correo electrónico.';
   }
-  if (password !== undefined && !password) errors.password = 'Escribe tu contraseña.';
+
+  if (password !== undefined) {
+    if (!password) {
+      errors.password = 'Escribe tu contraseña.';
+    } else if (password.trim().length === 0) {
+      errors.password = 'La contraseña no puede contener solo espacios.';
+    } else if (password.length < MIN_PASSWORD_LENGTH) {
+      errors.password = `Usa al menos ${MIN_PASSWORD_LENGTH} caracteres.`;
+    } else if (password.length > MAX_PASSWORD_LENGTH) {
+      errors.password = `La contraseña no puede superar ${MAX_PASSWORD_LENGTH} caracteres.`;
+    }
+  }
+
   if (confirmation !== undefined) {
-    if (password && password.length < 8) errors.password = 'Usa al menos 8 caracteres.';
     if (!confirmation) errors.confirmation = 'Vuelve a escribir tu contraseña.';
     else if (confirmation !== password) errors.confirmation = 'Las contraseñas no coinciden.';
   }

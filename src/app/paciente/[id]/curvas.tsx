@@ -124,9 +124,23 @@ export default function CurvasCrecimientoScreen() {
         ) : null}
       </KidoLogCard>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <Text accessibilityRole="header" style={[ui.section, { color: tone.ink }]}>
-        {title}
-      </Text>
+      <View style={ui.row}>
+        <View
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: 15,
+            backgroundColor: tone.ink,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <DesignSvg name={indicatorDesign[indicador].icon} size={16} tint={tone.onInk} />
+        </View>
+        <Text accessibilityRole="header" style={[ui.section, ui.grow, { color: tone.ink }]}>
+          {title}
+        </Text>
+      </View>
       <KidoLogCard style={{ backgroundColor: tone.surface, borderColor: tone.surface }}>
         <ZoomableGrowthCurve
           key={`${indicador}-${vista}-${tipoTablaPT}`}
