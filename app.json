@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Seguimiento Antropométrico",
+    "name": "KidoLog",
     "slug": "seguimiento-antropometrico",
     "scheme": "antropometria",
     "version": "0.1.0",
@@ -14,7 +14,7 @@
     "android": {
       "package": "mx.ipn.escom.antropometria",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#3F2A7B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -28,7 +28,31 @@
       "expo-sqlite",
       "expo-router",
       "expo-sharing",
-      "@react-native-community/datetimepicker"
-    ]
+      "@react-native-community/datetimepicker",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#3A2772",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 260,
+          "resizeMode": "contain",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#201A44"
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "61ece0e3-5edf-455d-b1ff-35e7bfe407b6"
+      }
+    },
+    "owner": "gaelocanelo"
   }
 }

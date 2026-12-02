@@ -3,13 +3,17 @@ import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
 import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as RouterThemeProvider } from 'expo-router';
-import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { AppProvider } from '../viewmodels/AppProvider';
 import { DialogProvider } from '../views/components/DialogProvider';
 import { ThemeProvider, useAppearance, useThemedStyles } from '../views/theme/ThemeProvider';
 import type { KidoLogTheme } from '../views/theme/tokens';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
   return (
@@ -44,13 +48,19 @@ function Navigator() {
     Inter_700Bold,
     PlusJakartaSans_700Bold,
   });
+  const appReady = ready && (Boolean(fontsLoaded) || Boolean(fontError));
+
+  useEffect(() => {
+    if (appReady) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [appReady]);
+
   return (
     <RouterThemeProvider value={routingTheme}>
-      <StatusBar
-        style={ready && (fontsLoaded || fontError) ? 'light' : mode === 'dark' ? 'light' : 'dark'}
-      />
+      <StatusBar style={appReady ? 'light' : mode === 'dark' ? 'light' : 'dark'} />
       <DialogProvider>
-        {ready && (fontsLoaded || fontError) ? (
+        {appReady ? (
           <Stack
             screenOptions={{
               headerShown: false,
